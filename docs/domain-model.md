@@ -1,0 +1,231 @@
+# ApplyLog 도메인 모델
+
+## 1. 모델링 원칙
+
+- 모든 업무 데이터는 최종적으로 한 명의 `User`에게 귀속된다.
+- 하위 자원 조회 시 상위 자원의 사용자 소유권을 확인한다.
+- 외부에 노출하는 식별자는 예측 가능성 완화를 위해 UUID 사용을 우선한다.
+- 일반 업무 엔티티는 생성 시각과 수정 시각을 가진다. 파일 메타데이터 엔티티는 `uploadedAt`을 생성 시각으로 사용하며 불변 메타데이터에는 별도 수정 시각을 두지 않을 수 있다.
+- MVP의 자원 삭제 정책은 물리 삭제다.
+- API의 오프셋 포함 일시는 UTC로 변환해 저장한다.
+- Entity는 API에 직접 노출하지 않으며 요청·응답 DTO와 매핑한다.
+- 프론트엔드는 이 도메인 모델이나 Entity 구조에 직접 의존하지 않고 `docs/api-spec.md`의 화면용 목록·상세 DTO에만 의존한다.
+
+## 2. 관계 개요
+
+```mermaid
+erDiagram
+    USER ||--o{ COMPANY : owns
+    USER ||--o{ JOB_POSTING : owns
+    COMPANY ||--o{ JOB_POSTING : has
+    JOB_POSTING ||--o{ JOB_POSTING_ATTACHMENT : archives
+    USER ||--o{ APPLICATION : owns
+    JOB_POSTING ||--o{ APPLICATION : receives
+    APPLICATION ||--o{ RECRUITMENT_STAGE : has
+    APPLICATION ||--o{ COVER_LETTER_QUESTION : has
+    COVER_LETTER_QUESTION ||--o| COVER_LETTER_ANSWER : has
+    APPLICATION ||--o{ SUBMISSION_FILE : has
+```
+
+`JobPosting`과 `Application`에도 `userId`를 둔다. 상위 관계만 따라가도 소유자를 알 수 있지만, 사용자 범위 쿼리와 권한 검사를 단순하고 명시적으로 유지하기 위한 의도적인 중복이다. 저장 시 연관 자원들의 소유자가 동일한지 Service에서 검증한다.
+
+## 3. 핵심 엔티티
+
+### 3.1 User
+
+서비스 사용자와 인증 정보를 나타낸다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| email | String | O | 정규화 후 전체 사용자 범위에서 유일 |
+| passwordHash | String | O | 단방향 해시, 응답 노출 금지 |
+| role | UserRole | O | MVP 기본값 `USER` |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+관계: `Company`, `JobPosting`, `Application`과 각각 1:N이다.
+
+### 3.2 Company
+
+사용자가 관리하는 기업 정보다. MVP에서는 사용자별 기업 데이터로 관리하므로 서로 다른 사용자가 같은 이름의 기업을 각각 등록할 수 있다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| userId | UUID | O | FK → User, 소유자 |
+| name | String | O | 공백 제거 후 비어 있을 수 없음 |
+| memo | Text | X | 사용자 메모 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+관계: `User`와 N:1, `JobPosting`과 1:N이다. `(userId, name)` 중복 허용 여부는 구현 시 단순화를 위해 허용하되 검색으로 기존 기업 선택을 유도한다.
+
+### 3.3 JobPosting
+
+기업의 채용공고와 모집 기간을 나타낸다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| userId | UUID | O | FK → User, 소유자 |
+| companyId | UUID | O | FK → Company |
+| title | String | O | 공고명 |
+| position | String | O | 지원 직무 |
+| recruitmentStartAt | Instant | X | 모집 시작 일시 |
+| recruitmentDeadlineAt | Instant | O | 모집 마감 일시 |
+| sourceUrl | String | X | 원문 URL |
+| originalContent | Text | X | 채용공고 원문, 권한 보호 대상 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+규칙: 시작 일시가 있으면 마감 일시는 시작 일시보다 늦어야 한다. 연결하는 `Company.userId`와 `JobPosting.userId`는 같아야 한다.
+
+### 3.4 JobPostingAttachment
+
+외부 채용공고가 삭제되거나 변경된 뒤에도 원문을 확인할 수 있도록 보관하는 캡처 이미지 또는 PDF 등의 파일 메타데이터다. 실제 파일 바이트는 파일 저장소에 두며, `SubmissionFile`과 동일한 저장·검증·권한 규칙을 적용한다. 다만 `SubmissionFile`은 사용자가 기업에 제출한 문서이고, `JobPostingAttachment`는 기업 채용공고의 보관본이므로 서로 다른 엔티티와 API로 관리한다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| jobPostingId | UUID | O | FK → JobPosting |
+| attachmentType | JobPostingAttachmentType | O | 채용공고 첨부 유형 |
+| originalFileName | String | O | 표시용으로 정규화한 원본명 |
+| storageKey | String | O | 서버 생성 키, 유일, 외부 응답 노출 금지 |
+| mimeType | String | O | 검증된 MIME 유형 |
+| size | Long | O | 바이트 단위, 1 이상 10MB 이하 |
+| uploadedAt | Instant | O | 업로드 완료 시각 |
+
+규칙: 업로드, 조회, 다운로드, 삭제 전에 채용공고 소유권을 확인한다. 허용 확장자와 MIME 유형, 파일명, 저장 키, 실패 보상은 `SubmissionFile`과 같은 보안 규칙을 따른다.
+
+### 3.5 Application
+
+특정 채용공고에 대한 사용자의 지원 기록이다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| userId | UUID | O | FK → User, 소유자 |
+| jobPostingId | UUID | O | FK → JobPosting |
+| applicationYear | Integer | O | 사용자가 지정하는 채용 시즌 연도, 4자리 |
+| half | ApplicationHalf | O | 사용자가 지정하는 시즌 반기 |
+| appliedAt | Instant | X | 실제 지원 일시, `PLANNED` 상태에서는 없을 수 있음 |
+| employmentType | EmploymentType | O | 고용 형태 |
+| status | ApplicationStatus | O | 지원 상태 |
+| memo | Text | X | 사용자 메모 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+규칙: `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는 사용자 지정 채용 시즌 분류다. 실제 지원 시각은 `appliedAt`으로 별도 관리한다. 연결하는 `JobPosting.userId`와 `Application.userId`는 같아야 한다. 같은 채용공고에 대한 복수 지원은 허용한다.
+
+### 3.6 RecruitmentStage
+
+지원 과정의 개별 전형 단계를 나타낸다. 단계 종류를 고정하지 않고 사용자가 `name`으로 표현한다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| applicationId | UUID | O | FK → Application |
+| name | String | O | 예: 서류, 코딩 테스트, 1차 면접 |
+| sequence | Integer | O | 1 이상의 진행 순서 |
+| scheduledAt | Instant | X | 예정 일시 |
+| completedAt | Instant | X | 완료 일시 |
+| status | StageStatus | O | 단계 상태 |
+| memo | Text | X | 사용자 메모 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+규칙: `(applicationId, sequence)`는 유일하다. `completedAt`은 `scheduledAt` 이전일 수도 있으므로 MVP에서는 둘 사이의 순서를 강제하지 않는다. `Application.status`는 전체 지원의 상위 상태이고 `RecruitmentStage.status`는 개별 단계의 상세 상태다. MVP에서는 두 상태를 자동으로 동기화하지 않으며 사용자가 각각 변경한다.
+
+### 3.7 CoverLetterQuestion
+
+지원 기록에 포함된 자기소개서 문항이다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| applicationId | UUID | O | FK → Application |
+| content | Text | O | 문항 내용 |
+| sequence | Integer | O | 1 이상의 표시 순서 |
+| characterLimit | Integer | X | 양수인 글자 수 제한 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+규칙: `(applicationId, sequence)`는 유일하다.
+
+### 3.8 CoverLetterAnswer
+
+자기소개서 문항의 현재 답변이다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| questionId | UUID | O | FK → CoverLetterQuestion, 유일 |
+| content | Text | O | 답변 내용 |
+| status | CoverLetterAnswerStatus | O | `DRAFT` 또는 `SUBMITTED` |
+| submittedAt | Instant | X | 현재 답변이 제출 상태가 된 시각 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+관계: `CoverLetterQuestion`과 선택적 1:1이며 한 문항당 현재 답변 하나만 유지한다. 답변 길이는 연결된 문항의 `characterLimit`를 초과할 수 없다. `DRAFT`이면 `submittedAt`은 `null`이고, `DRAFT`에서 `SUBMITTED`로 바뀔 때 서버가 현재 시각을 기록한다. `SUBMITTED` 상태에서 내용만 수정하면 기존 `submittedAt`을 유지하며, 다시 `DRAFT`로 바꾸면 `submittedAt`을 `null`로 초기화한다. 버전 이력은 MVP 범위가 아니며 추후 확장 기능이다.
+
+### 3.9 SubmissionFile
+
+지원 당시 제출한 파일의 메타데이터다. 실제 파일 바이트는 파일 저장소에 두고 데이터베이스에는 메타데이터와 서버 생성 저장 키만 둔다.
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| applicationId | UUID | O | FK → Application |
+| fileType | SubmissionFileType | O | 제출 파일 유형 |
+| originalFileName | String | O | 표시용으로 정규화한 원본명 |
+| storageKey | String | O | 서버 생성 키, 유일, 외부 응답 노출 금지 |
+| mimeType | String | O | 검증된 MIME 유형 |
+| size | Long | O | 바이트 단위, 1 이상 10MB 이하 |
+| uploadedAt | Instant | O | 업로드 완료 시각 |
+| createdAt | Instant | O | 생성 시각 |
+
+규칙: 업로드, 다운로드, 삭제 전에 지원 기록 소유권을 확인한다. 허용 확장자는 PDF, DOCX, PNG, JPG, JPEG이며 확장자와 실제 MIME 유형이 일치해야 한다. 메타데이터 저장과 파일 저장 사이 실패 시 보상 삭제 등 일관성 처리가 필요하다.
+
+## 4. 열거형
+
+| 열거형 | 값 |
+|---|---|
+| UserRole | `USER` |
+| ApplicationHalf | `FIRST_HALF`, `SECOND_HALF` |
+| EmploymentType | `FULL_TIME`, `INTERN`, `CONTRACT`, `PART_TIME`, `OTHER` |
+| ApplicationStatus | `PLANNED`, `APPLIED`, `IN_PROGRESS`, `PASSED`, `FAILED`, `WITHDRAWN` |
+| StageStatus | `PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, `SKIPPED` |
+| CoverLetterAnswerStatus | `DRAFT`, `SUBMITTED` |
+| SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `TRANSCRIPT`, `OTHER` |
+| JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `OTHER` |
+
+## 5. 삭제 및 참조 정책
+
+- 사용자는 MVP에서 직접 삭제하지 않는다.
+- `Company`에 채용공고가 남아 있으면 삭제를 거부한다.
+- `JobPosting`에 지원 기록이 남아 있으면 삭제를 거부한다. 지원 기록이 없으면 `JobPostingAttachment` 메타데이터와 실제 저장 파일을 함께 물리 삭제한다.
+- `Application` 삭제 시 전형 단계, 자기소개서 문항·답변, 제출 파일 메타데이터를 함께 삭제한다. 실제 저장 파일도 함께 삭제한다.
+- `CoverLetterQuestion` 삭제 시 연결된 `CoverLetterAnswer`를 함께 삭제한다.
+- 참조 충돌은 `409 Conflict`로 응답한다.
+
+## 6. 주요 인덱스
+
+- `User(email)` unique
+- `Company(userId, name)`
+- `JobPosting(userId, companyId)`, `JobPosting(userId, recruitmentDeadlineAt)`
+- `JobPostingAttachment(jobPostingId)`, `JobPostingAttachment(storageKey)` unique
+- `Application(userId, applicationYear, half, status)`, `Application(userId, employmentType)`
+- `RecruitmentStage(applicationId, sequence)` unique
+- `CoverLetterQuestion(applicationId, sequence)` unique
+- `CoverLetterAnswer(questionId)` unique
+- `SubmissionFile(applicationId)`, `SubmissionFile(storageKey)` unique
+
+## 7. 화면 조회 모델과의 경계
+
+- 지원 목록은 `Application` 전체 그래프가 아니라 기업명, 공고명, 직무, 시즌, 고용 형태, 전체 상태와 수정 시각을 조합한 요약 DTO를 사용한다.
+- 지원 상세는 기본 지원 정보와 채용공고 요약을 반환하고 전형, 자기소개서, 제출 파일은 하위 API에서 별도로 조회한다.
+- 대시보드 통계는 별도 Entity가 아니라 사용자 범위 `Application` 집계 결과다.
+- 마감 임박 공고는 `JobPosting.recruitmentDeadlineAt`, 예정 전형은 `RecruitmentStage.scheduledAt`을 기준으로 한 읽기 전용 조회 모델이다.
+- `Application.status`와 `RecruitmentStage.status`는 화면에서도 별도 입력과 표시를 사용하며 조회 모델에서 자동으로 합성하거나 동기화하지 않는다.
+- 채용공고 보관 파일은 `JobPostingAttachment`, 기업 제출 문서는 `SubmissionFile` 응답 모델로 구분하고 내부 `storageKey`는 어느 화면에도 노출하지 않는다.
