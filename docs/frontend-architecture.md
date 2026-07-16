@@ -76,7 +76,7 @@ features/applications/
 - `files/`: `SubmissionFile` 업로드·목록·다운로드·삭제
 - `dashboard/`: 통계 카드, 기간·상태 현황, 마감 공고와 예정 전형
 
-`JobPostingAttachment`는 `job-postings`에, `SubmissionFile`은 `files`에 둬 목적을 구분한다.
+`JobPostingAttachment`는 추후 파일 모듈 작업에서 `job-postings`에, `SubmissionFile`은 `files`에 둬 목적을 구분한다. 현재 `job-postings` 기능에는 공고 메타데이터와 원문 폼만 포함한다.
 
 ### `components/`
 
@@ -124,7 +124,7 @@ features/applications/
 
 지원 상세의 전형, 자기소개서, 제출 파일은 기본적으로 같은 상세 페이지의 탭 또는 섹션으로 구성한다. 탭 상태는 필요하면 `?tab=stages`, `?tab=cover-letter`, `?tab=files`처럼 Query Parameter로 표현해 새로고침과 공유를 지원한다.
 
-알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. 로그인 성공 후 원래 보호 경로로 돌아갈 수 있도록 안전한 내부 경로만 보존한다.
+알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. 현재 인증 MVP는 로그인 성공 후 `/dashboard`로 이동하며, 원래 보호 경로 복귀는 보호 화면이 늘어나는 단계에서 안전한 내부 경로만 허용하는 방식으로 추가한다.
 
 ## 5. 데이터와 상태 관리
 
@@ -172,9 +172,12 @@ ApiError
 
 ## 7. 인증 경계
 
-- 인증 Provider는 현재 인증 가능 여부와 로그인·로그아웃 동작을 제공한다.
-- 토큰의 실제 브라우저 저장 방식은 인증 설계에서 확정한다.
+- 현재 사용자는 TanStack Query로 조회하고 로그인·회원가입·로그아웃은 Mutation으로 처리한다. 페이지는 인증 API를 직접 호출하지 않는다.
+- 보호 라우트는 로컬 토큰 존재 여부와 현재 사용자 조회가 확인되는 동안 보호 화면을 렌더링하지 않는다.
+- 액세스 토큰은 공통 토큰 모듈의 메모리, 리프레시 토큰은 같은 모듈을 통해 현재 탭의 `sessionStorage`에 임시 저장한다.
+- `sessionStorage`는 XSS에 의해 읽힐 수 있으므로 최종 보안 정책이 아니며, 토큰 모듈과 API 계약을 HttpOnly Secure Cookie 방식으로 교체할 수 있도록 저장소 접근을 컴포넌트에서 분리한다.
 - Axios 응답 처리에서 `401`을 감지하더라도 무한 재시도를 막고 원 요청당 최대 한 번만 재발급한다.
+- 여러 요청이 동시에 `401`을 받으면 하나의 재발급 Promise를 공유한다.
 - 재발급 실패 시 캐시의 사용자 전용 데이터를 제거하고 로그인으로 이동한다.
 - 로그아웃과 인증 만료는 같은 정리 경로를 재사용한다.
 

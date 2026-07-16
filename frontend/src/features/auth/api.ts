@@ -1,7 +1,6 @@
-import axios from 'axios'
-
 import { apiClient } from '../../api/client'
-import type { ApiErrorResponse, CurrentUser, SignupResponse, TokenResponse } from './types'
+export { getApiError } from '../../api/errors'
+import type { CurrentUser, SignupResponse, TokenResponse } from './types'
 
 export async function signup(input: { email: string; password: string }) {
   const { data } = await apiClient.post<SignupResponse>('/auth/signup', input)
@@ -20,8 +19,4 @@ export async function logout(refreshToken: string) {
 export async function getCurrentUser() {
   const { data } = await apiClient.get<CurrentUser>('/users/me')
   return data
-}
-
-export function getApiError(error: unknown): ApiErrorResponse | null {
-  return axios.isAxiosError<ApiErrorResponse>(error) ? (error.response?.data ?? null) : null
 }

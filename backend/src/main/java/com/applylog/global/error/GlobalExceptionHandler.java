@@ -7,15 +7,49 @@ import com.applylog.auth.DuplicateEmailException;
 import com.applylog.auth.InvalidCredentialsException;
 import com.applylog.auth.InvalidTokenException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", exception.getMessage(), request.getRequestURI(), List.of());
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleConflict(ResourceConflictException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, "RESOURCE_CONFLICT", exception.getMessage(), request.getRequestURI(), List.of());
+    }
+
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidRequest(InvalidRequestException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "INVALID_INPUT", exception.getMessage(), request.getRequestURI(), exception.getFieldErrors());
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleConstraintViolation(ConstraintViolationException exception, HttpServletRequest request) {
+        List<FieldErrorResponse> errors = exception.getConstraintViolations().stream()
+                .map(violation -> new FieldErrorResponse(
+                        violation.getPropertyPath().toString().replaceFirst("^[^.]+\\.", ""),
+                        violation.getMessage()))
+                .toList();
+        return buildResponse(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청값이 올바르지 않습니다.", request.getRequestURI(), errors);
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<ApiErrorResponse> handleMalformedInput(Exception exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청값의 형식이 올바르지 않습니다.",
+                request.getRequestURI(), List.of());
+    }
 
     @ExceptionHandler(DuplicateEmailException.class)
     public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(

@@ -100,6 +100,7 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 | `POST /auth/login` | X | 없음 | 없음 | `LoginRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/refresh` | X | 없음 | 없음 | `RefreshRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/logout` | O | 없음 | 없음 | `RefreshRequest` | `204` | 401 |
+| `GET /users/me` | O | 없음 | 없음 | 없음 | `200 UserResponse` | 401 |
 
 요청 예시:
 
@@ -134,16 +135,32 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 }
 ```
 
-`RefreshRequest`는 `refreshToken` 필수 문자열을 받는다. 액세스 토큰 수명은 30분, 리프레시 토큰 수명은 14일이다. 위 JSON 전달 형식은 MVP API 초안이며 브라우저 저장 위치와 리프레시 토큰 회전 정책은 구현 전에 확정한다.
+`RefreshRequest`는 `refreshToken` 필수 문자열을 받는다. 액세스 토큰 수명은 30분, 리프레시 토큰 수명은 14일이다. 액세스 토큰은 사용자 UUID를 subject로, `role`을 권한 claim으로 포함한다.
+
+재발급은 사용자별 현재 리프레시 토큰만 허용하는 회전 방식이다. Redis 키에는 사용자 UUID만 포함하고 값에는 토큰 원문 대신 SHA-256 해시를 저장한다. 회전은 기존 해시 비교와 새 해시 저장을 원자적으로 처리하므로 이미 사용된 이전 토큰은 `401 INVALID_TOKEN`으로 거부한다. 로그아웃은 인증 사용자의 Redis 리프레시 토큰을 삭제하며 이후 재발급을 거부한다.
+
+현재 사용자 응답:
+
+```json
+{
+  "id": "60ed0e28-e812-449f-a92c-51d2f78bb539",
+  "email": "user@example.com",
+  "role": "USER"
+}
+```
+
+MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프레시 토큰을 현재 탭의 `sessionStorage`에 임시 보관한다. 이는 XSS에 의해 토큰이 노출될 수 있는 한계가 있으며, 추후 응답·요청 계약을 HttpOnly Secure Cookie 방식으로 변경한다. 공통 Axios 처리는 동시 `401`에 대해 하나의 재발급 요청만 수행하고 원 요청은 최대 한 번만 재시도한다.
+
+중복 이메일은 `409 DUPLICATE_EMAIL`, 로그인 실패는 이메일 존재 여부와 관계없이 동일한 `401 INVALID_CREDENTIALS`로 응답한다. 누락·만료·변조 액세스 토큰과 유효하지 않은 리프레시 토큰은 `401`이며, 인증 필터가 거부한 요청은 `UNAUTHORIZED`, 토큰 API가 거부한 요청은 `INVALID_TOKEN`을 사용한다.
 
 ## 5. 기업 API
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
-| `POST /companies` | O | 없음 | 없음 | `CompanyCreateRequest` | `201 CompanyDetail` | 400, 401 |
-| `GET /companies` | O | 없음 | `name?`, `page?`, `size?`, `sort?` | 없음 | `200 Page<CompanySummary>` | 400, 401 |
-| `GET /companies/{companyId}` | O | `companyId: UUID` | 없음 | 없음 | `200 CompanyDetail` | 401, 404 |
-| `PATCH /companies/{companyId}` | O | `companyId: UUID` | 없음 | `CompanyUpdateRequest` | `200 CompanyDetail` | 400, 401, 404 |
+| `POST /companies` | O | 없음 | 없음 | `CompanyCreateRequest` | `201 CompanyResponse` | 400, 401 |
+| `GET /companies` | O | 없음 | `name?`, `page?`, `size?`, `sort?` | 없음 | `200 Page<CompanyResponse>` | 400, 401 |
+| `GET /companies/{companyId}` | O | `companyId: UUID` | 없음 | 없음 | `200 CompanyResponse` | 401, 404 |
+| `PATCH /companies/{companyId}` | O | `companyId: UUID` | 없음 | `CompanyUpdateRequest` | `200 CompanyResponse` | 400, 401, 404 |
 | `DELETE /companies/{companyId}` | O | `companyId: UUID` | 없음 | 없음 | `204` | 401, 404, 409 |
 
 기업 생성 요청:
@@ -166,7 +183,7 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 }
 ```
 
-`CompanySummary`는 `id`, `name`, `updatedAt`만 반환한다. 연결된 채용공고가 있으면 삭제는 `409 RESOURCE_CONFLICT`다.
+기업 목록과 상세는 현재 `CompanyResponse`를 공통으로 사용하며 `id`, `name`, `memo`, `createdAt`, `updatedAt`을 반환한다. 연결된 채용공고가 있으면 삭제는 `409 RESOURCE_CONFLICT`다. 같은 사용자의 동일 기업명 중복은 허용한다.
 
 ## 6. 채용공고 API
 
@@ -176,7 +193,7 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 | `GET /job-postings` | O | 없음 | `companyId?`, `title?`, `position?`, `deadlineFrom?`, `deadlineTo?`, 페이지 | 없음 | `200 Page<JobPostingSummary>` | 400, 401 |
 | `GET /job-postings/{jobPostingId}` | O | `jobPostingId: UUID` | 없음 | 없음 | `200 JobPostingDetail` | 401, 404 |
 | `PATCH /job-postings/{jobPostingId}` | O | `jobPostingId: UUID` | 없음 | `JobPostingUpdateRequest` | `200 JobPostingDetail` | 400, 401, 404 |
-| `DELETE /job-postings/{jobPostingId}` | O | `jobPostingId: UUID` | 없음 | 없음 | `204` | 401, 404, 409 |
+| `DELETE /job-postings/{jobPostingId}` | O | `jobPostingId: UUID` | 없음 | 없음 | `204` | 401, 404 |
 
 생성 요청:
 
@@ -199,7 +216,8 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 ```json
 {
   "id": "7dc6cff7-b93e-4666-a58c-90a36d1dc462",
-  "company": { "id": "0d68f4ea-5ee0-40af-b755-d940c42849b1", "name": "Apply Corp" },
+  "companyId": "0d68f4ea-5ee0-40af-b755-d940c42849b1",
+  "companyName": "Apply Corp",
   "title": "2026 백엔드 개발자 채용",
   "position": "Backend Engineer",
   "recruitmentStartAt": "2026-07-01T00:00:00Z",
@@ -211,9 +229,11 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 }
 ```
 
-`JobPostingSummary`는 `id`, `companyName`, `title`, `position`, `recruitmentDeadlineAt`, `updatedAt`을 반환한다. 상세의 시작 일시, URL, 원문은 `null` 가능이다. 지원 기록이 남아 있으면 삭제는 `409`이고, 없으면 첨부파일까지 물리 삭제한다.
+`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 아직 지원 기록과 첨부파일이 구현되지 않았으므로 현재 삭제는 소유권 확인 후 채용공고만 물리 삭제한다.
 
 ## 7. 채용공고 첨부파일 API
+
+이 절은 파일 모듈에서 구현할 확정 계약이며 현재 기업·채용공고 모듈에는 포함되지 않는다. 현재는 엔티티, 메타데이터 API와 실제 업로드를 제공하지 않는다.
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
@@ -473,10 +493,9 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 - 파일 다운로드는 바이너리 응답과 `Content-Disposition`을 처리한다.
 - API 오류의 `fieldErrors`는 폼에 연결하고 나머지 오류는 영역 또는 페이지 수준에 표시한다.
 
-## 14. 프로젝트 초기 구성 전 확정 사항
+## 14. 구현 전 남은 확정 사항
 
 - Spring Boot와 Node.js의 세부 버전
-- 리프레시 토큰 회전 여부, 브라우저 전달·보관 방식과 CSRF 대응
 - 허용 확장자별 정확한 MIME 목록과 파일 내용 탐지 방식
 - 실제 파일 저장소: 로컬 볼륨 또는 객체 저장소
 - 각 목록 API에서 허용할 정렬 필드 전체 목록

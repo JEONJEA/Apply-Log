@@ -19,9 +19,3 @@ export interface SignupResponse {
   email: string
   createdAt: string
 }
-
-export interface ApiErrorResponse {
-  code: string
-  message: string
-  fieldErrors?: Record<string, string>
-}

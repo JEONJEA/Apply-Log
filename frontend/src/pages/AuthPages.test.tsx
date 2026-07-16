@@ -64,6 +64,16 @@ it('회원가입 폼의 이메일, 비밀번호 정책과 확인 일치를 검�
   expect(apiMocks.signup).not.toHaveBeenCalled()
 })
 
+it('중복 이메일 오류를 이메일 필드에 표시한다', async () => {
+  apiMocks.signup.mockRejectedValue({ apiError: { code: 'DUPLICATE_EMAIL', message: '이미 사용 중인 이메일입니다.' } })
+  renderRoutes('/signup')
+  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: user.email } })
+  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } })
+  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'password123' } })
+  fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
+  expect(await screen.findByText('이미 사용 중인 이메일입니다.')).toBeInTheDocument()
+})
+
 it('로그인 폼을 검증한다', async () => {
   renderRoutes('/login')
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
