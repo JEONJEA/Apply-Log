@@ -9,8 +9,8 @@ export const jobPostingKeys = {
   list: (params: JobPostingListParams) => [...jobPostingKeys.lists(), params] as const,
   detail: (id: string) => [...jobPostingKeys.all, 'detail', id] as const,
 }
-export function useJobPostingsQuery(params: JobPostingListParams) {
-  return useQuery({ queryKey: jobPostingKeys.list(params), queryFn: () => listJobPostings(params) })
+export function useJobPostingsQuery(params: JobPostingListParams, enabled = true) {
+  return useQuery({ queryKey: jobPostingKeys.list(params), queryFn: () => listJobPostings(params), enabled })
 }
 export function useJobPostingQuery(id: string) {
   return useQuery({ queryKey: jobPostingKeys.detail(id), queryFn: () => getJobPosting(id), enabled: Boolean(id), retry: false })

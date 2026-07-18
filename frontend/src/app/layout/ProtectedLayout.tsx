@@ -1,0 +1,47 @@
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+
+import { useLogoutMutation } from '../../features/auth/hooks'
+
+export function ProtectedLayout() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const logout = useLogoutMutation()
+
+  const isHome = location.pathname === '/dashboard'
+  const isCompanies = location.pathname === '/companies'
+    || location.pathname.startsWith('/companies/')
+    || location.pathname.startsWith('/job-postings/')
+  const isApplications = location.pathname === '/applications'
+    || location.pathname.startsWith('/applications/')
+
+  const handleLogout = async () => {
+    try {
+      await logout.mutateAsync()
+    } catch {
+      // 로컬 인증 정보는 mutation의 onSettled에서 항상 정리한다.
+    } finally {
+      navigate('/login', { replace: true })
+    }
+  }
+
+  return (
+    <div className="protected-layout">
+      <header className="app-header">
+        <div className="app-header-inner">
+          <Link className="app-logo" to="/dashboard" aria-label="ApplyLog 홈">ApplyLog</Link>
+          <nav className="primary-navigation" aria-label="주요 메뉴">
+            <Link to="/dashboard" aria-current={isHome ? 'page' : undefined}>홈</Link>
+            <Link to="/companies" aria-current={isCompanies ? 'page' : undefined}>기업</Link>
+            <Link to="/applications" aria-current={isApplications ? 'page' : undefined}>지원 현황</Link>
+          </nav>
+          <button type="button" className="header-logout" onClick={handleLogout} disabled={logout.isPending}>
+            로그아웃
+          </button>
+        </div>
+      </header>
+      <main className="app-main protected-content">
+        <Outlet />
+      </main>
+    </div>
+  )
+}

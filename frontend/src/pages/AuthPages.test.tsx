@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
+import { ProtectedLayout } from '../app/layout/ProtectedLayout'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { tokenStorage } from '../features/auth/tokenStorage'
 import { DashboardPage } from './DashboardPage'
@@ -38,7 +39,11 @@ function renderRoutes(initialEntry: string) {
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedRoute />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route element={<ProtectedLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/companies" element={<h1>기업 관리</h1>} />
+              <Route path="/applications" element={<h1>지원 현황</h1>} />
+            </Route>
           </Route>
         </Routes>
       </MemoryRouter>
@@ -91,7 +96,38 @@ it('로그인 성공 후 보호 페이지로 이동해 현재 사용자 정보�
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
 
   expect(await screen.findByText(user.email)).toBeInTheDocument()
-  expect(screen.getByText('대시보드 기능은 추후 구현됩니다.')).toBeInTheDocument()
+  expect(screen.getByText('대시보드 통계는 추후 구현됩니다.')).toBeInTheDocument()
+})
+
+it('공개 로그인과 회원가입 화면에는 내비게이션을 표시하지 않는다', () => {
+  const loginView = renderRoutes('/login')
+  expect(screen.queryByRole('navigation', { name: '주요 메뉴' })).not.toBeInTheDocument()
+  loginView.unmount()
+
+  renderRoutes('/signup')
+  expect(screen.queryByRole('navigation', { name: '주요 메뉴' })).not.toBeInTheDocument()
+})
+
+it('보호 페이지에 공통 내비게이션을 표시하고 현재 메뉴와 화면 이동을 제공한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/dashboard')
+
+  const navigation = await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(navigation).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '홈' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: '지원 현황' })).not.toHaveAttribute('aria-disabled')
+
+  fireEvent.click(screen.getByRole('link', { name: '기업' }))
+  expect(await screen.findByRole('heading', { name: '기업 관리' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '기업' })).toHaveAttribute('aria-current', 'page')
+
+  fireEvent.click(screen.getByRole('link', { name: '지원 현황' }))
+  expect(await screen.findByRole('heading', { name: '지원 현황' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '지원 현황' })).toHaveAttribute('aria-current', 'page')
+
+  fireEvent.click(screen.getByRole('link', { name: 'ApplyLog 홈' }))
+  expect(await screen.findByRole('heading', { name: 'ApplyLog에 오신 것을 환영합니다.' })).toBeInTheDocument()
 })
 
 it('로그인 실패의 통일된 오류 메시지를 표시한다', async () => {

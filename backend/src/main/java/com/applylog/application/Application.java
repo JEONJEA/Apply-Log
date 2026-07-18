@@ -1,0 +1,131 @@
+package com.applylog.application;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import com.applylog.jobposting.JobPosting;
+import com.applylog.recruitment.RecruitmentStage;
+import com.applylog.user.User;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Lob;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "applications", indexes = {
+        @Index(name = "idx_applications_user_updated", columnList = "user_id, updated_at"),
+        @Index(name = "idx_applications_user_season_status", columnList = "user_id, application_year, half, status"),
+        @Index(name = "idx_applications_user_employment", columnList = "user_id, employment_type"),
+        @Index(name = "idx_applications_user_posting", columnList = "user_id, job_posting_id")
+})
+public class Application {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "job_posting_id", nullable = false)
+    private JobPosting jobPosting;
+
+    @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<RecruitmentStage> recruitmentStages = new ArrayList<>();
+
+    @Column(name = "application_year", nullable = false)
+    private int applicationYear;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ApplicationHalf half;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "employment_type", nullable = false, length = 20)
+    private EmploymentType employmentType;
+
+    @Column(name = "applied_at")
+    private Instant appliedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ApplicationStatus status;
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    private String memo;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected Application() {
+    }
+
+    private Application(User user, JobPosting jobPosting, int applicationYear, ApplicationHalf half,
+                        EmploymentType employmentType, Instant appliedAt, ApplicationStatus status, String memo) {
+        this.user = user;
+        this.jobPosting = jobPosting;
+        this.applicationYear = applicationYear;
+        this.half = half;
+        this.employmentType = employmentType;
+        this.appliedAt = appliedAt;
+        this.status = status;
+        this.memo = memo;
+    }
+
+    public static Application create(User user, JobPosting jobPosting, int applicationYear, ApplicationHalf half,
+                                     EmploymentType employmentType, Instant appliedAt,
+                                     ApplicationStatus status, String memo) {
+        return new Application(user, jobPosting, applicationYear, half, employmentType, appliedAt, status, memo);
+    }
+
+    public void updateApplicationYear(int value) { applicationYear = value; }
+    public void updateHalf(ApplicationHalf value) { half = value; }
+    public void updateEmploymentType(EmploymentType value) { employmentType = value; }
+    public void updateAppliedAt(Instant value) { appliedAt = value; }
+    public void updateStatus(ApplicationStatus value) { status = value; }
+    public void updateMemo(String value) { memo = value; }
+
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public UUID getId() { return id; }
+    public User getUser() { return user; }
+    public JobPosting getJobPosting() { return jobPosting; }
+    public int getApplicationYear() { return applicationYear; }
+    public ApplicationHalf getHalf() { return half; }
+    public EmploymentType getEmploymentType() { return employmentType; }
+    public Instant getAppliedAt() { return appliedAt; }
+    public ApplicationStatus getStatus() { return status; }
+    public String getMemo() { return memo; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+}

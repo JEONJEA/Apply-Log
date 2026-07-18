@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.applylog.company.Company;
 import com.applylog.company.CompanyRepository;
 import com.applylog.global.error.InvalidRequestException;
+import com.applylog.global.error.ResourceConflictException;
 import com.applylog.global.error.ResourceNotFoundException;
 import com.applylog.global.pagination.PageRequestFactory;
 import com.applylog.global.pagination.PageResponse;
@@ -31,11 +32,14 @@ public class JobPostingService {
     private final JobPostingRepository repository;
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
+    private final JobPostingUsageChecker usageChecker;
 
-    public JobPostingService(JobPostingRepository repository, CompanyRepository companyRepository, UserRepository userRepository) {
+    public JobPostingService(JobPostingRepository repository, CompanyRepository companyRepository,
+                             UserRepository userRepository, JobPostingUsageChecker usageChecker) {
         this.repository = repository;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
+        this.usageChecker = usageChecker;
     }
 
     @Transactional
@@ -95,7 +99,13 @@ public class JobPostingService {
     }
 
     @Transactional
-    public void delete(UUID userId, UUID postingId) { repository.delete(findOwned(userId, postingId)); }
+    public void delete(UUID userId, UUID postingId) {
+        JobPosting posting = findOwned(userId, postingId);
+        if (usageChecker.hasApplications(userId, postingId)) {
+            throw new ResourceConflictException("연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.");
+        }
+        repository.delete(posting);
+    }
 
     private JobPosting findOwned(UUID userId, UUID postingId) {
         return repository.findByIdAndUserId(postingId, userId)

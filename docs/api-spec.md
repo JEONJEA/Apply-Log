@@ -229,7 +229,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 아직 지원 기록과 첨부파일이 구현되지 않았으므로 현재 삭제는 소유권 확인 후 채용공고만 물리 삭제한다.
+`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있다. 첨부파일 정리는 파일 모듈 구현 시 추가한다.
 
 ## 7. 채용공고 첨부파일 API
 
@@ -266,12 +266,12 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
 | `POST /applications` | O | 없음 | 없음 | `ApplicationCreateRequest` | `201 ApplicationDetail` | 400, 401, 404 |
-| `GET /applications` | O | 없음 | `year?`, `half?`, `companyName?`, `position?`, `status?`, 페이지 | 없음 | `200 Page<ApplicationSummary>` | 400, 401 |
+| `GET /applications` | O | 없음 | `year?`, `half?`, `companyName?`, `position?`, `status?`, `employmentType?`, 페이지 | 없음 | `200 Page<ApplicationSummary>` | 400, 401 |
 | `GET /applications/{applicationId}` | O | `applicationId: UUID` | 없음 | 없음 | `200 ApplicationDetail` | 401, 404 |
 | `PATCH /applications/{applicationId}` | O | `applicationId: UUID` | 없음 | `ApplicationUpdateRequest` | `200 ApplicationDetail` | 400, 401, 404 |
 | `DELETE /applications/{applicationId}` | O | `applicationId: UUID` | 없음 | 없음 | `204` | 401, 404 |
 
-`status` Query Parameter는 반복해 복수 값을 전달할 수 있다. 기업명과 직무는 부분 일치하며 기본 정렬은 `updatedAt,desc`다.
+`status`와 `employmentType` Query Parameter는 반복해 복수 값을 전달할 수 있다. 기업명과 직무는 대소문자를 구분하지 않는 부분 일치다. 페이지 기본 크기는 20, 최대 크기는 100이고 기본 정렬은 `updatedAt,desc`다. 정렬 필드는 `updatedAt`, `createdAt`, `applicationYear`, `appliedAt`, `status`만 허용한다.
 
 생성 요청:
 
@@ -287,13 +287,15 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`jobPostingId`, `applicationYear`, `half`, `employmentType`, `status`는 필수다. `appliedAt`과 `memo`는 `null` 가능이다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다.
+`jobPostingId`, `applicationYear`, `half`, `employmentType`, `status`는 필수다. `appliedAt`과 `memo`는 `null` 가능이며 `appliedAt`은 모든 상태에서 선택 입력이다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다. 같은 채용공고에 여러 지원 기록을 생성할 수 있다.
 
 목록 항목 성공:
 
 ```json
 {
   "id": "d82efb88-3b3a-4757-873b-423e893d40b8",
+  "jobPostingId": "7dc6cff7-b93e-4666-a58c-90a36d1dc462",
+  "companyId": "0d68f4ea-5ee0-40af-b755-d940c42849b1",
   "companyName": "Apply Corp",
   "jobPostingTitle": "2026 백엔드 개발자 채용",
   "position": "Backend Engineer",
@@ -302,11 +304,12 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "employmentType": "FULL_TIME",
   "status": "APPLIED",
   "appliedAt": "2026-07-15T05:30:00Z",
+  "createdAt": "2026-07-15T05:30:00Z",
   "updatedAt": "2026-07-16T09:00:00Z"
 }
 ```
 
-상세는 위 필드에 `jobPosting: { id, companyId, companyName, title, position }`, `memo`, `createdAt`을 추가한다. `appliedAt`과 `memo`는 `null` 가능이다. 전형, 자기소개서와 파일은 하위 API에서 별도로 조회한다.
+상세는 `id`, `jobPosting: { id, companyId, companyName, title, position }`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`, `createdAt`, `updatedAt`을 반환한다. 목록의 평면 `jobPostingId`, `companyId`, `companyName`, `jobPostingTitle`, `position` 대신 `jobPosting` 요약 객체를 사용한다. `appliedAt`과 `memo`는 `null` 가능이며 원문, 전형, 자기소개서와 파일은 포함하지 않는다. 수정 요청에서는 `jobPostingId`를 변경할 수 없고 위 가변 필드 중 하나 이상을 보내야 한다.
 
 ## 9. 전형 단계 API
 
@@ -331,9 +334,9 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`name`, 1 이상의 `sequence`, `status`는 필수다. `scheduledAt`, `completedAt`, `memo`는 `null` 가능이다. 같은 지원의 순서 중복은 `409`다.
+`name`, 1 이상의 `sequence`, `status`는 필수다. `name`은 앞뒤 공백을 제거해 저장하며 최대 255자다. `scheduledAt`, `completedAt`, `memo`는 `null` 가능이며 두 일시의 선후 관계를 제한하지 않는다. 같은 지원의 순서 중복은 `409 RESOURCE_CONFLICT`와 `같은 지원 기록에 동일한 전형 순서를 사용할 수 없습니다.` 메시지로 응답한다.
 
-성공 응답은 요청 필드에 `id`, `applicationId`, `createdAt`, `updatedAt`을 추가한다. `Application.status`는 전체 상위 상태, `StageResponse.status`는 개별 단계 상태이며 서로 자동 동기화하지 않는다.
+성공 응답은 요청 필드에 `id`, `applicationId`, `createdAt`, `updatedAt`을 추가한다. 목록은 `sequence` 오름차순이며 페이지네이션하지 않는다. URL의 `applicationId`와 `stageId`의 실제 소속이 다르거나 현재 사용자가 부모 지원 기록을 소유하지 않으면 모두 `404`로 처리한다. 단계 하나를 삭제해도 남은 순서를 재정렬하지 않으며, 부모 `Application` 삭제 시 단계도 함께 물리 삭제한다. `Application.status`는 전체 상위 상태, `StageResponse.status`는 개별 단계 상태이며 서로 자동 동기화하지 않는다.
 
 ## 10. 자기소개서 API
 

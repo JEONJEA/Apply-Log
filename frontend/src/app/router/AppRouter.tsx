@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 
 import { App } from '../../App'
+import { ProtectedLayout } from '../layout/ProtectedLayout'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute'
 import { DashboardPage } from '../../pages/DashboardPage'
 import { CompaniesPage } from '../../pages/CompaniesPage'
@@ -10,6 +11,9 @@ import { LoginPage } from '../../pages/LoginPage'
 import { NotFoundPage } from '../../pages/NotFoundPage'
 import { SignupPage } from '../../pages/SignupPage'
 import { JobPostingDetailPage } from '../../pages/JobPostingDetailPage'
+import { ApplicationsPage } from '../../pages/ApplicationsPage'
+import { ApplicationCreatePage } from '../../pages/ApplicationCreatePage'
+import { ApplicationDetailPage } from '../../pages/ApplicationDetailPage'
 
 const router = createBrowserRouter([
   {
@@ -22,10 +26,18 @@ const router = createBrowserRouter([
       {
         element: <ProtectedRoute />,
         children: [
-          { path: 'dashboard', element: <DashboardPage /> },
-          { path: 'companies', element: <CompaniesPage /> },
-          { path: 'companies/:companyId', element: <CompanyDetailPage /> },
-          { path: 'job-postings/:jobPostingId', element: <JobPostingDetailPage /> },
+          {
+            element: <ProtectedLayout />,
+            children: [
+              { path: 'dashboard', element: <DashboardPage /> },
+              { path: 'companies', element: <CompaniesPage /> },
+              { path: 'companies/:companyId', element: <CompanyDetailPage /> },
+              { path: 'job-postings/:jobPostingId', element: <JobPostingDetailPage /> },
+              { path: 'applications', element: <ApplicationsPage /> },
+              { path: 'applications/new', element: <ApplicationCreatePage /> },
+              { path: 'applications/:applicationId', element: <ApplicationDetailPage /> },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

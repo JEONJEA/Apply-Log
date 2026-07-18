@@ -111,14 +111,14 @@ erDiagram
 | jobPostingId | UUID | O | FK → JobPosting |
 | applicationYear | Integer | O | 사용자가 지정하는 채용 시즌 연도, 4자리 |
 | half | ApplicationHalf | O | 사용자가 지정하는 시즌 반기 |
-| appliedAt | Instant | X | 실제 지원 일시, `PLANNED` 상태에서는 없을 수 있음 |
+| appliedAt | Instant | X | 실제 지원 일시, 모든 지원 상태에서 선택 입력 |
 | employmentType | EmploymentType | O | 고용 형태 |
 | status | ApplicationStatus | O | 지원 상태 |
 | memo | Text | X | 사용자 메모 |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는 사용자 지정 채용 시즌 분류다. 실제 지원 시각은 `appliedAt`으로 별도 관리한다. 연결하는 `JobPosting.userId`와 `Application.userId`는 같아야 한다. 같은 채용공고에 대한 복수 지원은 허용한다.
+규칙: `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는 사용자 지정 채용 시즌 분류다. 실제 지원 시각은 `appliedAt`으로 별도 관리하며 지원 상태와 관계없이 `null`일 수 있다. 연결하는 `JobPosting.userId`와 `Application.userId`는 같아야 한다. 같은 채용공고에 대한 복수 지원은 허용한다.
 
 ### 3.6 RecruitmentStage
 
@@ -128,7 +128,7 @@ erDiagram
 |---|---|---:|---|
 | id | UUID | O | PK |
 | applicationId | UUID | O | FK → Application |
-| name | String | O | 예: 서류, 코딩 테스트, 1차 면접 |
+| name | String(255) | O | 예: 서류, 코딩 테스트, 1차 면접 |
 | sequence | Integer | O | 1 이상의 진행 순서 |
 | scheduledAt | Instant | X | 예정 일시 |
 | completedAt | Instant | X | 완료 일시 |
@@ -137,7 +137,7 @@ erDiagram
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: `(applicationId, sequence)`는 유일하다. `completedAt`은 `scheduledAt` 이전일 수도 있으므로 MVP에서는 둘 사이의 순서를 강제하지 않는다. `Application.status`는 전체 지원의 상위 상태이고 `RecruitmentStage.status`는 개별 단계의 상세 상태다. MVP에서는 두 상태를 자동으로 동기화하지 않으며 사용자가 각각 변경한다.
+규칙: `name`은 앞뒤 공백을 제거한 뒤 비어 있지 않아야 하고 `sequence`는 1 이상이다. `(applicationId, sequence)`는 유일하며 단계 삭제 후 남은 순서를 자동 재정렬하지 않는다. `completedAt`은 `scheduledAt` 이전일 수도 있으므로 MVP에서는 둘 사이의 순서를 강제하지 않는다. `Application.status`는 전체 지원의 상위 상태이고 `RecruitmentStage.status`는 개별 단계의 상세 상태다. MVP에서는 두 상태를 자동으로 동기화하지 않으며 사용자가 각각 변경한다.
 
 ### 3.7 CoverLetterQuestion
 
@@ -206,8 +206,8 @@ erDiagram
 
 - 사용자는 MVP에서 직접 삭제하지 않는다.
 - `Company`에 채용공고가 남아 있으면 삭제를 거부한다.
-- `JobPosting`에 지원 기록이 남아 있으면 삭제를 거부한다. 지원 기록이 없으면 `JobPostingAttachment` 메타데이터와 실제 저장 파일을 함께 물리 삭제한다.
-- `Application` 삭제 시 전형 단계, 자기소개서 문항·답변, 제출 파일 메타데이터를 함께 삭제한다. 실제 저장 파일도 함께 삭제한다.
+- `JobPosting`에 같은 사용자의 지원 기록이 남아 있으면 삭제를 `409 Conflict`로 거부한다. 지원 기록이 없으면 삭제할 수 있으며, 추후 첨부파일 모듈이 구현되면 `JobPostingAttachment` 메타데이터와 실제 저장 파일도 함께 물리 삭제한다.
+- `Application`은 하위 자원의 aggregate root다. 현재 구현된 `RecruitmentStage`는 JPA `cascade = ALL`, `orphanRemoval = true`로 함께 물리 삭제한다. 추후 자기소개서 문항·답변과 제출 파일 메타데이터·실제 파일도 같은 삭제 경계에 포함한다.
 - `CoverLetterQuestion` 삭제 시 연결된 `CoverLetterAnswer`를 함께 삭제한다.
 - 참조 충돌은 `409 Conflict`로 응답한다.
 

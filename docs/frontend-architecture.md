@@ -9,6 +9,7 @@ React·TypeScript 프론트엔드를 도메인 기능 중심으로 구성하되,
 ```text
 frontend/src/
 ├─ app/
+│  ├─ layout/
 │  ├─ router/
 │  ├─ providers/
 │  └─ config/
@@ -37,6 +38,7 @@ frontend/src/
 애플리케이션 조립과 전역 기반 설정만 담당한다.
 
 - `router/`: React Router 라우트 정의, 보호 라우트, 오류 경계와 레이아웃 연결
+- `layout/`: 인증된 화면이 공유하는 내비게이션과 콘텐츠 레이아웃
 - `providers/`: QueryClient, 인증 컨텍스트처럼 앱 최상위 Provider 조합
 - `config/`: API Base URL 등 검증된 환경 변수와 런타임 설정
 
@@ -49,7 +51,7 @@ frontend/src/
 예상 페이지:
 
 - `LoginPage`, `SignupPage`, `DashboardPage`
-- `ApplicationListPage`, `ApplicationCreatePage`, `ApplicationDetailPage`
+- `ApplicationsPage`, `ApplicationCreatePage`, `ApplicationDetailPage`
 - `CompanyListPage`, `CompanyDetailPage`
 - `JobPostingDetailPage`
 
@@ -59,12 +61,13 @@ frontend/src/
 
 ```text
 features/applications/
-├─ api/
-├─ components/
-├─ hooks/
-├─ schemas/
-├─ types/
-└─ utils/
+├─ api.ts
+├─ api.test.ts
+├─ components/ApplicationForm.tsx
+├─ hooks.ts
+├─ labels.ts
+├─ schemas.ts
+└─ types.ts
 ```
 
 - `auth/`: 로그인, 회원가입, 토큰 재발급·로그아웃과 인증 UI
@@ -114,17 +117,21 @@ features/applications/
 |---|---|---:|---|
 | `/login` | LoginPage | X | 로그인 |
 | `/signup` | SignupPage | X | 회원가입 |
-| `/dashboard` | DashboardPage | O | 지원 현황과 일정 |
-| `/applications` | ApplicationListPage | O | 지원 목록과 필터 |
-| `/applications/new` | ApplicationCreatePage | O | 새 지원 등록 |
-| `/applications/:applicationId` | ApplicationDetailPage | O | 지원 상세 탭·영역 |
-| `/companies` | CompanyListPage | O | 기업 목록과 등록 |
+| `/dashboard` | DashboardPage | O | 현재는 임시 홈, 추후 지원 현황과 일정 |
+| `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
+| `/applications/new` | ApplicationCreatePage | O | 기존 기업·공고를 선택하는 새 지원 등록 |
+| `/applications/:applicationId` | ApplicationDetailPage | O | 지원 기본 정보·전형 절차, 연결 자원, 수정·삭제 |
+| `/companies` | CompaniesPage | O | 기업 목록과 등록 |
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
 | `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 공고 원문과 첨부파일 |
 
-지원 상세의 전형, 자기소개서, 제출 파일은 기본적으로 같은 상세 페이지의 탭 또는 섹션으로 구성한다. 탭 상태는 필요하면 `?tab=stages`, `?tab=cover-letter`, `?tab=files`처럼 Query Parameter로 표현해 새로고침과 공유를 지원한다.
+지원 상세는 기본 정보 패널과 `RecruitmentStagesSection`을 함께 조합한다. 전형 목록·폼·API·Query 훅·상태 라벨은 `features/recruitment-stages/`에 격리하며, `ApplicationDetailPage`는 `applicationId`만 전달한다. 자기소개서와 제출 파일은 아직 안내만 표시하며 후속 모듈에서도 같은 상세 페이지의 섹션 구성을 우선한다.
 
 알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. 현재 인증 MVP는 로그인 성공 후 `/dashboard`로 이동하며, 원래 보호 경로 복귀는 보호 화면이 늘어나는 단계에서 안전한 내부 경로만 허용하는 방식으로 추가한다.
+
+인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인·회원가입은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
+
+지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 
 ## 5. 데이터와 상태 관리
 
@@ -135,6 +142,7 @@ features/applications/
 - 목록 필터와 페이지는 Query Key에 포함한다.
 - 생성·수정·삭제 성공 후 영향받는 Query만 무효화한다.
 - API 응답을 별도 전역 상태에 복제하지 않는다.
+- 전형 Query Key는 `applicationId`를 포함하며 지원 상세 Query와 전형 목록 Query를 분리한다.
 
 ### 폼 상태
 
@@ -146,6 +154,8 @@ features/applications/
 ### 로컬 UI 상태
 
 탭, 대화상자, 임시 선택값은 컴포넌트 로컬 상태로 관리한다. 서로 먼 여러 화면이 공유해야 하는 클라이언트 상태가 실제로 생기기 전에는 Redux, Zustand 같은 전역 상태 도구를 도입하지 않는다.
+
+새로고침·뒤로 가기에서 복원해야 하는 목록 검색과 페이지는 URL Query Parameter를 기준 상태로 사용한다. 현재 기업 목록은 `name`, `page`를 Query Key와 화면 입력에 동기화하며, 전체 첫 페이지는 불필요한 Query Parameter 없이 `/companies`로 표현한다.
 
 ## 6. API 계층
 
@@ -196,6 +206,8 @@ ApiError
 - 폼은 입력, 클라이언트 검증, 서버 필드 오류 연결, 성공 동작을 테스트한다.
 - 목록은 로딩, 빈 데이터, 오류, 필터·페이지 변경을 테스트한다.
 - 보호 라우트, 인증 만료, 중요 작업 확인을 통합 수준으로 테스트한다.
+- 공통 보호 내비게이션의 노출 범위, 현재 메뉴, 화면 이동과 로그아웃을 테스트한다.
+- URL 기반 목록 검색은 초기 URL 복원, 새 검색의 페이지 초기화, 조건 초기화와 빈 결과를 테스트한다.
 - API를 실제 구현 세부사항으로 모킹하기보다 네트워크 경계에서 계약 형태로 대체한다.
 - 구현 세부 클래스나 내부 상태가 아니라 사용자가 보는 결과와 동작을 검증한다.
 

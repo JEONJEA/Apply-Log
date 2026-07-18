@@ -84,6 +84,8 @@ docker compose down
 
 PowerShell에서 JDK 21 경로를 설정한 뒤 실행합니다.
 
+기본 `local` 프로필은 실행 위치의 `.env`와 상위 디렉터리의 `.env`를 선택적으로 읽습니다. 따라서 저장소 루트의 `.env`를 준비하면 `backend/`에서 실행하는 `bootRun`에도 MySQL, Redis, JWT 설정이 적용됩니다. 배포 환경에서는 파일 대신 기존 환경 변수를 사용할 수 있습니다.
+
 ```powershell
 $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
 Set-Location backend
@@ -132,7 +134,7 @@ Vite 개발 서버는 `VITE_API_BASE_URL`을 Axios Base URL로 사용합니다. 
 $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
 Set-Location backend
 .\gradlew.bat test
-.\gradlew.bat build
+.\gradlew.bat bootRun
 ```
 
 테스트 프로필은 외부 MySQL 없이 H2의 MySQL 호환 모드를 사용합니다. 인증 통합 테스트는 Redis 계약을 구현한 메모리 테스트 대역으로 사용자별 토큰 저장, 원자적 회전, 이전 토큰 재사용 거부와 로그아웃 무효화를 검증하므로 외부 Redis가 없어도 실행됩니다.
@@ -157,22 +159,34 @@ npm run build
 - 공개 `GET /api/v1/health`
 - React·TypeScript·Vite 프로젝트
 - React Router와 TanStack Query Provider
-- 회원가입·로그인 화면과 인증 확인용 보호 `/dashboard`
+- 회원가입·로그인 화면과 사용자 이메일·기업 바로가기를 제공하는 임시 보호 홈 `/dashboard`
+- 보호 화면 공통 내비게이션(홈, 기업, 지원 현황, 로그아웃)과 현재 메뉴 표시
 - 공통 Axios 액세스 토큰 처리, 단일 재발급, 원 요청 1회 재시도
 - 메모리 액세스 토큰과 `sessionStorage` 리프레시 토큰을 격리한 공통 저장 모듈
 - 인증 폼·보호 라우트·재발급·로그아웃 테스트
-- 사용자 소유 Company CRUD, 기업명 검색과 페이지네이션
+- 사용자 소유 Company CRUD, URL Query Parameter 기반 기업명 검색·초기화와 페이지네이션
 - 사용자 소유 JobPosting CRUD, 기업·제목·직무·마감 기간 필터
 - 모집 기간·HTTP(S) URL 검증과 채용공고 원문 상세 보관
 - `/companies`, `/companies/:companyId`, `/job-postings/:jobPostingId` 보호 화면
+- 기업 목록·상세·채용공고 상세 사이의 명시적 이동 링크
 - 기업·채용공고 폼, 삭제 확인, 기업 삭제 충돌과 원문 안전 표시
+- 좁은 화면의 내비게이션·검색 폼 배치와 긴 기업명·공고명·원문 줄바꿈 기본 처리
+- 사용자 소유 Application CRUD와 사용자 지정 연도·반기, 고용 형태, 실제 지원 시각, 전체 지원 상태와 메모 관리
+- 연도·반기·기업명·직무·복수 상태·복수 고용 형태 URL 필터, 페이지네이션과 최근 수정 순 지원 목록
+- `/applications`, `/applications/new`, `/applications/:applicationId` 보호 화면과 기업 변경 시 채용공고 선택 초기화
+- 지원 기본 정보 수정·상태 변경 확인·삭제와 연결 기업·채용공고 이동 링크
+- 지원 기록이 연결된 채용공고 삭제의 `409 Conflict` 보호와 지원 삭제 후 공고 삭제 허용
+- 사용자 소유 RecruitmentStage CRUD, 지원별 1 이상 순서와 `(applicationId, sequence)` 중복 `409` 검증
+- 지원 상세의 순서 카드형 전형 섹션, 지역 날짜 표시, React Hook Form·Zod 등록·수정 폼과 삭제 확인
+- `PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, `SKIPPED` 한글 표시와 전체 지원 상태 독립 관리
+- 지원 기록 삭제 시 JPA cascade·orphan removal을 통한 전형 단계 물리 삭제
 - 임시 홈, 헬스 체크 상태와 404 화면
 - MySQL·Redis Docker Compose
 
-지원 기록, 전형, 자기소개서, 제출 파일, 채용공고 첨부파일과 실제 대시보드 통계는 아직 구현하지 않았습니다.
+자기소개서, 제출 파일, 채용공고 첨부파일과 실제 대시보드 통계는 아직 구현하지 않았습니다.
 
 ## 다음 개발 단계
 
-다음 단계는 지원 기록 모듈입니다. `JobPostingAttachment`는 이번 작업에 포함하지 않았으며 별도 파일 모듈에서 구현합니다.
+다음 단계는 자기소개서 모듈입니다. 전형 단계의 상세 상태와 전체 `Application.status`는 자동 동기화하지 않습니다. `JobPostingAttachment`는 별도 파일 모듈에서 구현합니다.
 
 현재 프론트엔드는 JSON 토큰 계약 때문에 액세스 토큰은 메모리, 리프레시 토큰은 현재 탭의 `sessionStorage`에 저장합니다. `sessionStorage`는 XSS에 노출될 수 있으므로 운영 보안 강화 단계에서 HttpOnly Secure Cookie 방식으로 변경해야 합니다.

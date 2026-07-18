@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: applylog
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:1800}s
+    refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:1209600}s
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}

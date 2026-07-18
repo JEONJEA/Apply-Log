@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { JobPostingForm } from '../features/job-postings/components/JobPostingForm'
 import { CompaniesPage } from './CompaniesPage'
 import { CompanyDetailPage } from './CompanyDetailPage'
@@ -18,11 +18,25 @@ const posting = { id: 'posting-1', companyId: company.id, companyName: company.n
   originalContent: '저장한 공고 원문', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
 const page = <T,>(content: T[]) => ({ content, page: 0, size: 20, totalElements: content.length, totalPages: content.length ? 1 : 0, first: true, last: true })
 
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="current-location">{location.pathname}{location.search}</div>
+}
+
 function renderAt(path: string, element: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/companies" element={element} /><Route path="/companies/:companyId" element={element} />
-    <Route path="/job-postings/:jobPostingId" element={element} />
+    <Route path="/companies" element={<>{element}<LocationProbe /></>} /><Route path="/companies/:companyId" element={<>{element}<LocationProbe /></>} />
+    <Route path="/job-postings/:jobPostingId" element={<>{element}<LocationProbe /></>} />
+  </Routes></MemoryRouter></QueryClientProvider>)
+}
+
+function renderPageFlow(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/companies" element={<CompaniesPage />} />
+    <Route path="/companies/:companyId" element={<CompanyDetailPage />} />
+    <Route path="/job-postings/:jobPostingId" element={<JobPostingDetailPage />} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -44,12 +58,51 @@ it('기업 목록의 로딩과 빈 상태를 표시한다', async () => {
   expect(await screen.findByText('등록된 기업이 없습니다.')).toBeInTheDocument()
 })
 
-it('기업명을 검색한다', async () => {
+it('기업명을 검색하면 첫 페이지 조건을 URL과 조회에 반영한다', async () => {
   renderAt('/companies', <CompaniesPage />)
   await screen.findByText('Apply Corp')
   fireEvent.change(screen.getByLabelText('기업명 검색'), { target: { value: 'Apply' } })
   fireEvent.click(screen.getByRole('button', { name: '검색' }))
   await waitFor(() => expect(companyApi.listCompanies).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Apply', page: 0 })))
+  expect(screen.getByTestId('current-location')).toHaveTextContent('/companies?name=Apply&page=0')
+  expect(screen.getByText('검색 조건:', { exact: false })).toHaveTextContent('Apply')
+})
+
+it('새 검색을 실행하면 기존 페이지를 0으로 초기화한다', async () => {
+  renderAt('/companies?name=Old&page=3', <CompaniesPage />)
+  await waitFor(() => expect(companyApi.listCompanies).toHaveBeenCalledWith(expect.objectContaining({ name: 'Old', page: 3 })))
+  fireEvent.change(screen.getByLabelText('기업명 검색'), { target: { value: 'Apply' } })
+  fireEvent.click(screen.getByRole('button', { name: '검색' }))
+
+  await waitFor(() => expect(companyApi.listCompanies).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Apply', page: 0 })))
+  expect(screen.getByTestId('current-location')).toHaveTextContent('/companies?name=Apply&page=0')
+})
+
+it('검색 초기화 시 입력과 URL을 비우고 전체 기업 첫 페이지를 조회한다', async () => {
+  renderAt('/companies?name=Apply&page=2', <CompaniesPage />)
+  await waitFor(() => expect(companyApi.listCompanies).toHaveBeenCalledWith(expect.objectContaining({ name: 'Apply', page: 2 })))
+  fireEvent.click(screen.getByRole('button', { name: '검색 초기화' }))
+
+  await waitFor(() => expect(companyApi.listCompanies).toHaveBeenLastCalledWith(expect.objectContaining({ name: undefined, page: 0 })))
+  expect(screen.getByLabelText('기업명 검색')).toHaveValue('')
+  expect(screen.queryByRole('button', { name: '검색 초기화' })).not.toBeInTheDocument()
+  expect(screen.getByTestId('current-location')).toHaveTextContent('/companies')
+})
+
+it('검색 입력을 지운 뒤 검색하면 전체 기업을 조회한다', async () => {
+  renderAt('/companies?name=Apply&page=0', <CompaniesPage />)
+  await screen.findByDisplayValue('Apply')
+  fireEvent.change(screen.getByLabelText('기업명 검색'), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: '검색' }))
+
+  await waitFor(() => expect(companyApi.listCompanies).toHaveBeenLastCalledWith(expect.objectContaining({ name: undefined, page: 0 })))
+  expect(screen.getByTestId('current-location')).toHaveTextContent('/companies')
+})
+
+it('기업 검색 결과가 없으면 검색 빈 상태를 표시한다', async () => {
+  companyApi.listCompanies.mockResolvedValue(page([]))
+  renderAt('/companies?name=없는기업&page=0', <CompaniesPage />)
+  expect(await screen.findByText('검색 결과가 없습니다.')).toBeInTheDocument()
 })
 
 it('기업 등록 폼을 검증하고 성공 후 목록을 갱신한다', async () => {
@@ -91,6 +144,8 @@ it('기업 상세와 해당 기업의 채용공고 목록을 표시한다', asyn
   expect(await screen.findByRole('heading', { name: company.name })).toBeInTheDocument()
   expect(screen.getByText(posting.title)).toBeInTheDocument()
   expect(screen.getByText(company.memo)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /기업 목록/ })).toHaveAttribute('href', '/companies')
+  expect(screen.getByRole('link', { name: posting.title })).toHaveAttribute('href', `/job-postings/${posting.id}`)
 })
 
 it('채용공고 폼의 필수값과 잘못된 모집 기간을 검증한다', async () => {
@@ -123,6 +178,19 @@ it('채용공고 상세에서 원문을 일반 텍스트로 표시한다', async
   renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
   expect(await screen.findByText(posting.originalContent)).toBeInTheDocument()
   expect(document.querySelector('[dangerouslySetInnerHTML]')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: new RegExp(company.name) })).toHaveAttribute('href', `/companies/${company.id}`)
+})
+
+it('기업 목록, 기업 상세, 채용공고 상세 사이를 명시적 링크로 이동한다', async () => {
+  renderPageFlow(`/companies/${company.id}`)
+  fireEvent.click(await screen.findByRole('link', { name: posting.title }))
+  expect(await screen.findByText(posting.originalContent)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('link', { name: new RegExp(company.name) }))
+  expect(await screen.findByRole('heading', { name: company.name })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('link', { name: /기업 목록/ }))
+  expect(await screen.findByRole('heading', { name: '기업 관리' })).toBeInTheDocument()
 })
 
 it('채용공고를 수정하고 삭제한다', async () => {
@@ -136,6 +204,15 @@ it('채용공고를 수정하고 삭제한다', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '삭제' }))
   expect(window.confirm).toHaveBeenCalled()
   await waitFor(() => expect(postingApi.deleteJobPosting.mock.calls[0][0]).toBe(posting.id))
+})
+
+it('지원 기록이 연결된 채용공고 삭제의 409 메시지를 그대로 표시한다', async () => {
+  postingApi.deleteJobPosting.mockRejectedValue({ apiError: {
+    code: 'RESOURCE_CONFLICT', message: '연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.', fieldErrors: [],
+  } })
+  renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
+  fireEvent.click(await screen.findByRole('button', { name: '삭제' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.')
 })
 
 it('기업 목록 API 오류를 표시한다', async () => {
