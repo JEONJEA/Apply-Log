@@ -13,6 +13,10 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
 
 app:
   jwt:
@@ -21,3 +25,6 @@ app:
     refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:1209600}s
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  file-storage:
+    root: ${FILE_STORAGE_ROOT:./data/files}
+    max-file-size: 20MB

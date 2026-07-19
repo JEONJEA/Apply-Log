@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.applylog.application.ApplicationRepository;
 import com.applylog.auth.UserPrincipal;
 import com.applylog.company.CompanyRepository;
 import com.applylog.user.User;
@@ -41,6 +42,7 @@ class JobPostingIntegrationTest {
     @Autowired UserRepository userRepository;
     @Autowired CompanyRepository companyRepository;
     @Autowired JobPostingRepository jobPostingRepository;
+    @Autowired ApplicationRepository applicationRepository;
 
     private User owner;
     private User other;
@@ -49,6 +51,7 @@ class JobPostingIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        applicationRepository.deleteAll();
         jobPostingRepository.deleteAll();
         companyRepository.deleteAll();
         userRepository.deleteAll();

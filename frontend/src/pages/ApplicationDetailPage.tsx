@@ -4,7 +4,9 @@ import { getApiError } from '../api/errors'
 import { ApplicationForm, toApplicationFormDate } from '../features/applications/components/ApplicationForm'
 import { useApplicationQuery, useDeleteApplicationMutation, useUpdateApplicationMutation } from '../features/applications/hooks'
 import { applicationHalfLabel, applicationStatusLabel, employmentTypeLabel } from '../features/applications/labels'
+import { CoverLettersSection } from '../features/cover-letters/components/CoverLettersSection'
 import { RecruitmentStagesSection } from '../features/recruitment-stages/components/RecruitmentStagesSection'
+import { SubmissionFilesSection } from '../features/submission-files/components/SubmissionFilesSection'
 
 export function ApplicationDetailPage() {
   const { applicationId = '' } = useParams()
@@ -25,7 +27,7 @@ export function ApplicationDetailPage() {
   if (application.isError || !value || !initialValues) return <p role="alert">{getApiError(application.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>
 
   const handleDelete = async () => {
-    if (!window.confirm(`'${value.jobPosting.companyName}' 지원 기록을 삭제할까요?`)) return
+    if (!window.confirm(`'${value.jobPosting.companyName}' 지원 기록과 연결된 전형, 자기소개서, 제출 파일을 모두 삭제할까요?`)) return
     setDeleteError(null)
     try { await remove.mutateAsync(value.id); navigate('/applications') }
     catch (error) { setDeleteError(getApiError(error)?.message ?? '지원 기록 삭제에 실패했습니다.') }
@@ -57,6 +59,7 @@ export function ApplicationDetailPage() {
       </>}
     </div>
     <RecruitmentStagesSection applicationId={value.id} />
-    <div className="panel future-features"><h2>추후 제공 기능</h2><p>자기소개서와 제출 파일 관리는 다음 모듈에서 제공됩니다.</p></div>
+    <CoverLettersSection applicationId={value.id} />
+    <SubmissionFilesSection applicationId={value.id} />
   </section>
 }

@@ -15,11 +15,21 @@ const stageApi = vi.hoisted(() => ({
   listRecruitmentStages: vi.fn(), getRecruitmentStage: vi.fn(), createRecruitmentStage: vi.fn(),
   updateRecruitmentStage: vi.fn(), deleteRecruitmentStage: vi.fn(),
 }))
+const coverLetterApi = vi.hoisted(() => ({
+  listCoverLetterQuestions: vi.fn(), createCoverLetterQuestion: vi.fn(), updateCoverLetterQuestion: vi.fn(),
+  deleteCoverLetterQuestion: vi.fn(), upsertCoverLetterAnswer: vi.fn(), deleteCoverLetterAnswer: vi.fn(),
+}))
+const submissionFileApi = vi.hoisted(() => ({
+  listSubmissionFiles: vi.fn(), uploadSubmissionFile: vi.fn(), updateSubmissionFile: vi.fn(),
+  deleteSubmissionFile: vi.fn(), downloadSubmissionFile: vi.fn(),
+}))
 
 vi.mock('../features/applications/api', () => applicationApi)
 vi.mock('../features/companies/api', () => companyApi)
 vi.mock('../features/job-postings/api', () => postingApi)
 vi.mock('../features/recruitment-stages/api', () => stageApi)
+vi.mock('../features/cover-letters/api', () => coverLetterApi)
+vi.mock('../features/submission-files/api', () => submissionFileApi)
 vi.mock('../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
 
 const company = { id: 'company-1', name: 'Apply Corp', memo: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
@@ -62,6 +72,8 @@ beforeEach(() => {
   postingApi.listJobPostings.mockImplementation(({ companyId }: { companyId?: string }) =>
     Promise.resolve(page(companyId === secondCompany.id ? [secondPosting] : [posting])))
   stageApi.listRecruitmentStages.mockResolvedValue([])
+  coverLetterApi.listCoverLetterQuestions.mockResolvedValue([])
+  submissionFileApi.listSubmissionFiles.mockResolvedValue([])
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -147,7 +159,7 @@ it('기업 변경 시 채용공고 선택을 초기화하고 선택한 공고로
   await waitFor(() => expect(screen.getByTestId('current-location')).toHaveTextContent(`/applications/${detail.id}`))
 })
 
-it('지원 상세에서 연결 자원, 메모와 전형 절차 영역을 표시한다', async () => {
+it('지원 상세에서 연결 자원, 메모, 전형 절차, 자기소개서와 제출 파일 영역을 표시한다', async () => {
   renderRoutes(`/applications/${detail.id}`)
   expect(await screen.findByRole('heading', { name: company.name })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: posting.title })).toHaveAttribute('href', `/job-postings/${posting.id}`)
@@ -156,7 +168,10 @@ it('지원 상세에서 연결 자원, 메모와 전형 절차 영역을 표시�
   expect(screen.getByText(/생성 .* · 수정/)).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '전형 절차' })).toBeInTheDocument()
   expect(await screen.findByText('등록된 전형 절차가 없습니다.')).toBeInTheDocument()
-  expect(screen.getByText(/자기소개서와 제출 파일 관리는 다음 모듈/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '자기소개서' })).toBeInTheDocument()
+  expect(await screen.findByText('등록된 자기소개서 문항이 없습니다.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '제출 파일' })).toBeInTheDocument()
+  expect(await screen.findByText('등록된 제출 파일이 없습니다.')).toBeInTheDocument()
 })
 
 it('상태 변경을 확인한 뒤 수정하고 지원 기록을 삭제한다', async () => {

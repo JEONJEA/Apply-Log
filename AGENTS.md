@@ -77,9 +77,10 @@
 - 비밀번호는 8자 이상 72자 이하이며 영문과 숫자를 각각 하나 이상 포함한다.
 - 액세스 토큰 수명은 30분, 리프레시 토큰 수명은 14일이다.
 - 채용공고 원문, 첨부파일, 자기소개서 문항·답변, 제출 파일은 항상 사용자 소유권을 확인한다.
-- 파일은 최대 10MB이며 PDF, DOCX, PNG, JPG, JPEG만 허용한다.
-- 파일의 확장자, 실제 MIME 유형, 빈 파일 여부, 파일명 안전성을 검증한다.
+- 파일은 최대 20MB다. `SubmissionFile`은 PDF, DOC, DOCX, HWP, HWPX, PPT, PPTX, XLS, XLSX, TXT, PNG, JPG, JPEG를, `JobPostingAttachment`는 PDF, PNG, JPG, JPEG, WEBP, TXT를 허용한다.
+- 파일의 요청 Content-Type, 확장자, Apache Tika로 탐지한 실제 MIME 유형, 빈 파일 여부와 파일명 안전성을 검증한다. 실행·스크립트 형식은 차단하고 HWP/HWPX의 컨테이너 MIME 예외만 보수적으로 허용한다.
 - 서버 생성 저장 키를 사용하고 원본 파일명을 경로나 저장 키로 직접 사용하지 않는다.
+- MVP 실제 파일은 `FILE_STORAGE_ROOT` 아래 로컬 파일시스템에 저장하되 `FileStorage` 인터페이스를 통해 객체 저장소로 교체 가능하게 유지한다.
 - `SubmissionFile`은 기업에 실제 제출한 문서이고 `JobPostingAttachment`는 외부 채용공고 보관 파일이므로 도메인과 API를 분리한다.
 - 다운로드와 삭제 시 `SubmissionFile`은 지원 기록, `JobPostingAttachment`는 채용공고의 소유권과 URL 소속 관계를 확인한다.
 

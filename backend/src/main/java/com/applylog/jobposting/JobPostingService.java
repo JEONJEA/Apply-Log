@@ -21,6 +21,7 @@ import com.applylog.jobposting.dto.JobPostingSummary;
 import com.applylog.jobposting.dto.JobPostingUpdateRequest;
 import com.applylog.user.User;
 import com.applylog.user.UserRepository;
+import com.applylog.jobpostingattachment.JobPostingAttachmentCleanup;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,13 +34,16 @@ public class JobPostingService {
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
     private final JobPostingUsageChecker usageChecker;
+    private final JobPostingAttachmentCleanup attachmentCleanup;
 
     public JobPostingService(JobPostingRepository repository, CompanyRepository companyRepository,
-                             UserRepository userRepository, JobPostingUsageChecker usageChecker) {
+                             UserRepository userRepository, JobPostingUsageChecker usageChecker,
+                             JobPostingAttachmentCleanup attachmentCleanup) {
         this.repository = repository;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.usageChecker = usageChecker;
+        this.attachmentCleanup = attachmentCleanup;
     }
 
     @Transactional
@@ -104,6 +108,7 @@ public class JobPostingService {
         if (usageChecker.hasApplications(userId, postingId)) {
             throw new ResourceConflictException("연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.");
         }
+        attachmentCleanup.deleteAllFor(posting);
         repository.delete(posting);
     }
 

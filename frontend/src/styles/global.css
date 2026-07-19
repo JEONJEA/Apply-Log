@@ -244,7 +244,8 @@ a {
 }
 
 .section-heading-row,
-.stage-card-heading {
+.stage-card-heading,
+.cover-letter-card-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -262,6 +263,123 @@ a {
   margin: 1rem 0 0;
   padding: 0;
   list-style: none;
+}
+
+.cover-letter-list {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cover-letter-card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.625rem;
+  background: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.cover-letter-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cover-letter-card-heading h3,
+.cover-letter-answer h4 {
+  margin-top: 0;
+}
+
+.cover-letter-question-content,
+.cover-letter-answer-content {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.cover-letter-answer {
+  min-width: 0;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #dbe3ee;
+}
+
+.answer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+.character-counter {
+  margin: -0.5rem 0 0;
+  color: #475569;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.character-counter.over-limit {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.empty-answer {
+  color: #64748b;
+}
+
+.success-message {
+  color: #166534;
+  font-weight: 600;
+}
+
+.file-upload-form {
+  margin: 1rem 0 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #dbe3ee;
+}
+
+.selected-file {
+  margin: -0.35rem 0 0;
+  overflow-wrap: anywhere;
+  color: #334155;
+  font-size: 0.875rem;
+}
+
+.file-list {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.625rem;
+  background: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.file-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.file-card-heading > div:first-child {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .stage-card {
@@ -375,7 +493,9 @@ a {
   .search-row { align-items: stretch; flex-direction: column; }
   .button-row { flex-wrap: wrap; }
   .section-heading-row,
-  .stage-card-heading { align-items: stretch; flex-direction: column; }
+  .stage-card-heading,
+  .cover-letter-card-heading { align-items: stretch; flex-direction: column; }
+  .file-card-heading { align-items: stretch; flex-direction: column; }
 }
 
 .auth-card form {

@@ -8,7 +8,7 @@ ApplyLog는 채용공고, 지원 기록, 전형 절차, 자기소개서와 제�
 
 - Java 21
 - Spring Boot 3.5
-- Spring Web, Spring Data JPA, Spring Validation, Spring Security
+- Spring Web, Spring Data JPA, Spring Validation, Spring Security, Apache Tika
 - Spring Data Redis, MySQL
 - Gradle, JUnit 5
 
@@ -86,6 +86,8 @@ PowerShell에서 JDK 21 경로를 설정한 뒤 실행합니다.
 
 기본 `local` 프로필은 실행 위치의 `.env`와 상위 디렉터리의 `.env`를 선택적으로 읽습니다. 따라서 저장소 루트의 `.env`를 준비하면 `backend/`에서 실행하는 `bootRun`에도 MySQL, Redis, JWT 설정이 적용됩니다. 배포 환경에서는 파일 대신 기존 환경 변수를 사용할 수 있습니다.
 
+업로드 파일은 `FILE_STORAGE_ROOT`(기본 `./data/files`) 아래에 저장됩니다. 상대 경로는 백엔드 프로세스 실행 디렉터리를 기준으로 하므로 운영에서는 절대 경로를 권장합니다. 백엔드를 컨테이너로 실행할 때는 이 경로를 영속 볼륨에 마운트해야 하며, 현재 Compose는 MySQL·Redis만 실행하므로 호스트에서 실행하는 백엔드는 별도 볼륨 설정이 필요하지 않습니다.
+
 ```powershell
 $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
 Set-Location backend
@@ -137,7 +139,7 @@ Set-Location backend
 .\gradlew.bat bootRun
 ```
 
-테스트 프로필은 외부 MySQL 없이 H2의 MySQL 호환 모드를 사용합니다. 인증 통합 테스트는 Redis 계약을 구현한 메모리 테스트 대역으로 사용자별 토큰 저장, 원자적 회전, 이전 토큰 재사용 거부와 로그아웃 무효화를 검증하므로 외부 Redis가 없어도 실행됩니다.
+테스트 프로필은 외부 MySQL 없이 H2의 MySQL 호환 모드를 사용합니다. 인증 통합 테스트는 Redis 계약을 구현한 메모리 테스트 대역으로 사용자별 토큰 저장, 원자적 회전, 이전 토큰 재사용 거부와 로그아웃 무효화를 검증합니다. 파일 통합 테스트는 운영 저장소와 같은 `LocalFileStorage`를 OS 임시 디렉터리에 연결해 실제 바이트 생성·다운로드·삭제와 부모 삭제 정리를 검증합니다.
 
 ### Frontend
 
@@ -180,13 +182,24 @@ npm run build
 - 지원 상세의 순서 카드형 전형 섹션, 지역 날짜 표시, React Hook Form·Zod 등록·수정 폼과 삭제 확인
 - `PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, `SKIPPED` 한글 표시와 전체 지원 상태 독립 관리
 - 지원 기록 삭제 시 JPA cascade·orphan removal을 통한 전형 단계 물리 삭제
+- 사용자 소유 CoverLetterQuestion CRUD, 지원별 순서 중복 `409`, 문항 5,000자와 선택적 답변 제한 검증
+- 문항당 현재 CoverLetterAnswer 하나의 upsert·삭제, `DRAFT`·`SUBMITTED`와 서버 관리 `submittedAt`
+- Java `String.codePointCount`와 프론트엔드 `Array.from` 기반 Unicode 코드 포인트 글자 수 일치
+- 지원 상세의 자기소개서 문항·답변 폼, 실시간 글자 수, 제출 상태 확인, 제출 시각과 삭제 영향 안내
+- 지원 기록 → 문항 → 답변 JPA cascade·orphan removal 물리 삭제
+- `FileStorage` 인터페이스와 `LocalFileStorage`, `FILE_STORAGE_ROOT` 기반 서버 생성 UUID 저장 경로
+- Apache Tika 기반 확장자·요청 Content-Type·실제 MIME 검증, 20MB 제한과 실행·스크립트 형식 차단
+- 사용자 소유 SubmissionFile 업로드·목록·상세·다운로드·유형/설명 수정·삭제 및 지원 삭제 시 실제 파일 정리
+- 사용자 소유 JobPostingAttachment 업로드·목록·상세·다운로드·유형/설명 수정·삭제 및 공고 삭제 시 실제 파일 정리
+- 지원 상세의 제출 파일 섹션과 채용공고 상세의 첨부파일 섹션, 선택 파일 정보·빈 상태·오류·중복 업로드 방지
+- 공통 인증 Axios Blob 다운로드, Content-Disposition 파일명 처리와 Object URL 해제
 - 임시 홈, 헬스 체크 상태와 404 화면
 - MySQL·Redis Docker Compose
 
-자기소개서, 제출 파일, 채용공고 첨부파일과 실제 대시보드 통계는 아직 구현하지 않았습니다.
+실제 대시보드 통계는 아직 구현하지 않았습니다.
 
 ## 다음 개발 단계
 
-다음 단계는 자기소개서 모듈입니다. 전형 단계의 상세 상태와 전체 `Application.status`는 자동 동기화하지 않습니다. `JobPostingAttachment`는 별도 파일 모듈에서 구현합니다.
+다음 단계는 실제 대시보드 통계 모듈입니다. 파일 저장소는 MVP에서 로컬 파일시스템을 사용하며 운영 확장 시 `FileStorage` 구현을 S3 호환 객체 저장소로 교체할 수 있습니다.
 
 현재 프론트엔드는 JSON 토큰 계약 때문에 액세스 토큰은 메모리, 리프레시 토큰은 현재 탭의 `sessionStorage`에 저장합니다. `sessionStorage`는 XSS에 노출될 수 있으므로 운영 보안 강화 단계에서 HttpOnly Secure Cookie 방식으로 변경해야 합니다.

@@ -58,8 +58,7 @@
 | 401 | 인증 없음·만료·실패 | `UNAUTHORIZED`, `INVALID_CREDENTIALS` |
 | 404 | 자원 없음 또는 소유권 없음 | `RESOURCE_NOT_FOUND` |
 | 409 | 이메일·순서 중복, 참조·상태 충돌 | `DUPLICATE_RESOURCE`, `RESOURCE_CONFLICT` |
-| 413 | 10MB 파일 크기 초과 | `FILE_TOO_LARGE` |
-| 415 | 확장자 또는 MIME 유형 불허 | `UNSUPPORTED_FILE_TYPE` |
+| 400 | 파일 크기·확장자·MIME·파일명 검증 실패 | `INVALID_INPUT` |
 | 500 | 예상하지 못한 서버 오류 | `INTERNAL_ERROR` |
 
 ### 2.3 상태 확인 API
@@ -87,8 +86,8 @@ Base URL을 포함한 전체 경로는 `GET /api/v1/health`다.
 | ApplicationStatus | `PLANNED`, `APPLIED`, `IN_PROGRESS`, `PASSED`, `FAILED`, `WITHDRAWN` |
 | StageStatus | `PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, `SKIPPED` |
 | CoverLetterAnswerStatus | `DRAFT`, `SUBMITTED` |
-| SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `TRANSCRIPT`, `OTHER` |
-| JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `OTHER` |
+| SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `CAREER_DESCRIPTION`, `CERTIFICATE`, `OTHER` |
+| JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `TEXT`, `OTHER` |
 
 Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표시 문구는 별도 매핑한다.
 
@@ -229,21 +228,20 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있다. 첨부파일 정리는 파일 모듈 구현 시 추가한다.
+`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있으며 연결 첨부파일의 실제 파일과 메타데이터도 함께 삭제한다.
 
 ## 7. 채용공고 첨부파일 API
 
-이 절은 파일 모듈에서 구현할 확정 계약이며 현재 기업·채용공고 모듈에는 포함되지 않는다. 현재는 엔티티, 메타데이터 API와 실제 업로드를 제공하지 않는다.
-
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
-| `POST /job-postings/{jobPostingId}/attachments` | O | `jobPostingId: UUID` | 없음 | multipart `file`, `attachmentType` | `201 AttachmentResponse` | 400, 401, 404, 413, 415 |
+| `POST /job-postings/{jobPostingId}/attachments` | O | `jobPostingId: UUID` | 없음 | multipart `file`, `attachmentType`, `description?` | `201 AttachmentResponse` | 400, 401, 404, 500 |
 | `GET /job-postings/{jobPostingId}/attachments` | O | `jobPostingId: UUID` | 없음 | 없음 | `200 AttachmentResponse[]` | 401, 404 |
 | `GET /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | 없음 | `200 AttachmentResponse` | 401, 404 |
 | `GET /job-postings/{jobPostingId}/attachments/{attachmentId}/download` | O | 두 UUID | 없음 | 없음 | `200 binary` | 401, 404 |
+| `PATCH /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | `AttachmentUpdateRequest` | `200 AttachmentResponse` | 400, 401, 404 |
 | `DELETE /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404 |
 
-업로드의 `file`과 `attachmentType`은 필수다. 파일은 10MB 이하이며 PDF, DOCX, PNG, JPG, JPEG만 허용한다. 다운로드는 안전한 `Content-Disposition`을 반환한다.
+업로드의 `file`과 `attachmentType`은 필수이고 `description`은 선택이다. 파일은 20MB 이하이며 PDF, PNG, JPG, JPEG, WEBP, TXT를 허용한다. 같은 유형을 여러 개 등록할 수 있다. 수정은 `attachmentType`, `description` 중 하나 이상을 보내며 파일 바이트는 교체하지 않는다.
 
 메타데이터 성공:
 
@@ -253,13 +251,16 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "jobPostingId": "7dc6cff7-b93e-4666-a58c-90a36d1dc462",
   "attachmentType": "SCREENSHOT",
   "originalFileName": "posting.png",
-  "mimeType": "image/png",
-  "size": 345678,
-  "uploadedAt": "2026-07-16T09:00:00Z"
+  "contentType": "image/png",
+  "fileSize": 345678,
+  "description": "공고 메인 화면",
+  "createdAt": "2026-07-16T09:00:00Z",
+  "updatedAt": "2026-07-16T09:00:00Z",
+  "downloadUrl": "/api/v1/job-postings/7dc6cff7-b93e-4666-a58c-90a36d1dc462/attachments/487d4b49-8255-463c-a806-89f67b61bc32/download"
 }
 ```
 
-응답 필드는 모두 필수이며 `storageKey`는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않으면 `404`다.
+`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다.
 
 ## 8. 지원 기록 API
 
@@ -345,7 +346,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 | `POST /applications/{applicationId}/cover-letter/questions` | O | `applicationId: UUID` | 없음 | `QuestionCreateRequest` | `201 QuestionResponse` | 400, 401, 404, 409 |
 | `GET /applications/{applicationId}/cover-letter/questions` | O | `applicationId: UUID` | 없음 | 없음 | `200 QuestionWithAnswer[]` | 401, 404 |
 | `GET /applications/{applicationId}/cover-letter/questions/{questionId}` | O | 두 UUID | 없음 | 없음 | `200 QuestionWithAnswer` | 401, 404 |
-| `PATCH /applications/{applicationId}/cover-letter/questions/{questionId}` | O | 두 UUID | 없음 | `QuestionUpdateRequest` | `200 QuestionResponse` | 400, 401, 404, 409 |
+| `PATCH /applications/{applicationId}/cover-letter/questions/{questionId}` | O | 두 UUID | 없음 | `QuestionUpdateRequest` | `200 QuestionWithAnswer` | 400, 401, 404, 409 |
 | `DELETE /applications/{applicationId}/cover-letter/questions/{questionId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404 |
 | `PUT /applications/{applicationId}/cover-letter/questions/{questionId}/answer` | O | `applicationId`, `questionId` | 없음 | `AnswerUpsertRequest` | `200 AnswerResponse` | 400, 401, 404 |
 | `DELETE /applications/{applicationId}/cover-letter/questions/{questionId}/answer` | O | `applicationId`, `questionId` | 없음 | 없음 | `204` | 401, 404 |
@@ -360,7 +361,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`content`, `sequence`는 필수이며 `characterLimit`는 `null` 가능 양수다. 순서 중복은 `409`다.
+`content`, `sequence`는 필수다. `content`는 앞뒤 공백을 제거해 저장하며 비어 있을 수 없고 최대 5,000 Unicode 코드 포인트다. `sequence`는 1 이상이며, `characterLimit`는 `null` 또는 1 이상 20,000 이하다. 같은 지원 기록의 순서 중복은 `409 RESOURCE_CONFLICT`와 `같은 지원 기록에 동일한 자기소개서 문항 순서를 사용할 수 없습니다.`로 응답한다. 문항 삭제 후 남은 순서를 자동 재정렬하지 않는다.
 
 답변 저장 요청:
 
@@ -368,7 +369,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 { "content": "답변 내용", "status": "DRAFT" }
 ```
 
-`content`, `status`는 필수다. `submittedAt`은 요청받지 않고 서버가 관리한다.
+`content`, `status`는 필수다. 빈 문자열은 거부하되 답변의 앞뒤 공백과 줄바꿈은 제거하지 않는다. 답변은 최대 20,000 Unicode 코드 포인트이고 문항의 `characterLimit`도 초과할 수 없다. `submittedAt`은 요청받지 않고 서버가 관리한다. `PUT`은 문항당 현재 답변 하나를 생성하거나 전체 교체하는 upsert이며 버전을 추가하지 않는다.
 
 문항과 현재 답변 성공:
 
@@ -382,26 +383,33 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "answer": {
     "id": "f2c9166e-62fc-42f3-8167-67d2e94506b2",
     "content": "답변 내용",
+    "characterCount": 5,
     "status": "DRAFT",
     "submittedAt": null,
+    "createdAt": "2026-07-16T09:00:00Z",
     "updatedAt": "2026-07-16T09:00:00Z"
-  }
+  },
+  "createdAt": "2026-07-16T09:00:00Z",
+  "updatedAt": "2026-07-16T09:00:00Z"
 }
 ```
 
-`characterLimit`와 `answer`는 `null` 가능이다. 답변의 `submittedAt`은 `DRAFT`면 `null`이다. `DRAFT`→`SUBMITTED` 때 설정하고 제출 상태 내용 수정에는 유지하며 `SUBMITTED`→`DRAFT` 때 초기화한다. 문항당 현재 답변 하나만 유지한다.
+`characterLimit`와 `answer`는 `null` 가능이다. 답변 `characterCount`는 Java `String.codePointCount`로 계산하며 공백과 줄바꿈을 포함한다. 프론트엔드는 `Array.from(content).length`로 같은 값을 계산한다. 답변의 `submittedAt`은 `DRAFT`면 `null`이다. `DRAFT`→`SUBMITTED` 때 설정하고 제출 상태 내용 수정에는 유지하며 `SUBMITTED`→`DRAFT` 때 초기화한다. 다시 제출하면 새 시각을 기록한다. 문항당 현재 답변 하나만 유지한다.
+
+목록은 `sequence` 오름차순이며 페이지네이션하지 않는다. 현재 사용자가 부모 지원 기록을 소유하지 않거나 URL의 `applicationId`와 `questionId` 소속이 다르면 문항·답변 작업 모두 `404`로 처리한다. 문항 삭제는 현재 답변을, 부모 `Application` 삭제는 모든 문항과 답변을 함께 물리 삭제한다. 답변 길이 초과는 `답변은 최대 1,000자까지 작성할 수 있습니다.`와 같은 필드 오류로 응답한다.
 
 ## 11. 제출 파일 API
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
-| `POST /applications/{applicationId}/files` | O | `applicationId: UUID` | 없음 | multipart `file`, `fileType` | `201 SubmissionFileResponse` | 400, 401, 404, 413, 415 |
+| `POST /applications/{applicationId}/files` | O | `applicationId: UUID` | 없음 | multipart `file`, `fileType`, `description?` | `201 SubmissionFileResponse` | 400, 401, 404, 500 |
 | `GET /applications/{applicationId}/files` | O | `applicationId: UUID` | 없음 | 없음 | `200 SubmissionFileResponse[]` | 401, 404 |
 | `GET /applications/{applicationId}/files/{fileId}` | O | 두 UUID | 없음 | 없음 | `200 SubmissionFileResponse` | 401, 404 |
 | `GET /applications/{applicationId}/files/{fileId}/download` | O | 두 UUID | 없음 | 없음 | `200 binary` | 401, 404 |
+| `PATCH /applications/{applicationId}/files/{fileId}` | O | 두 UUID | 없음 | `SubmissionFileUpdateRequest` | `200 SubmissionFileResponse` | 400, 401, 404 |
 | `DELETE /applications/{applicationId}/files/{fileId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404 |
 
-`file`, `fileType`은 필수다. 파일은 10MB 이하이며 PDF, DOCX, PNG, JPG, JPEG만 허용한다.
+`file`, `fileType`은 필수이고 `description`은 선택이다. 파일은 20MB 이하이며 PDF, DOC, DOCX, HWP, HWPX, PPT, PPTX, XLS, XLSX, TXT, PNG, JPG, JPEG를 허용한다. 같은 유형을 여러 개 등록할 수 있다. 수정은 `fileType`, `description` 중 하나 이상을 보내며 파일 바이트 교체는 지원하지 않는다.
 
 성공 응답:
 
@@ -411,13 +419,18 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "applicationId": "d82efb88-3b3a-4757-873b-423e893d40b8",
   "fileType": "RESUME",
   "originalFileName": "resume.pdf",
-  "mimeType": "application/pdf",
-  "size": 456789,
-  "uploadedAt": "2026-07-16T09:00:00Z"
+  "contentType": "application/pdf",
+  "fileSize": 456789,
+  "description": "지원 당시 최종본",
+  "createdAt": "2026-07-16T09:00:00Z",
+  "updatedAt": "2026-07-16T09:00:00Z",
+  "downloadUrl": "/api/v1/applications/d82efb88-3b3a-4757-873b-423e893d40b8/files/4470be28-7c49-4737-b6b0-c9364777f5a8/download"
 }
 ```
 
-모든 필드는 필수이며 `storageKey`는 반환하지 않는다. URL의 파일 소속이 다르면 `404`다.
+`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 경로는 반환하지 않는다. URL의 파일 소속이 다르거나 부모 지원 기록을 소유하지 않으면 `404`다. 다운로드 헤더 규칙은 채용공고 첨부파일과 같다.
+
+두 파일 API는 요청 Content-Type·확장자·Apache Tika 실제 내용 탐지를 대조하고 실행·스크립트 유형을 차단한다. ZIP 기반 DOCX·PPTX·XLSX·HWPX는 내부 디렉터리·메타 파일 표식도 확인하고 HWP/HWPX의 OLE·ZIP 컨테이너 MIME 예외는 보수적으로 허용한다. 파일은 `FILE_STORAGE_ROOT` 아래 서버 생성 UUID 경로에 저장하며, 저장 실패 시 DB 행을 만들지 않고 DB 실패 시 파일을 보상 삭제한다. 실제 파일 삭제 실패는 메타데이터 및 부모 삭제를 중단한다.
 
 ## 12. 대시보드 API
 
@@ -499,9 +512,6 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 ## 14. 구현 전 남은 확정 사항
 
 - Spring Boot와 Node.js의 세부 버전
-- 허용 확장자별 정확한 MIME 목록과 파일 내용 탐지 방식
-- 실제 파일 저장소: 로컬 볼륨 또는 객체 저장소
 - 각 목록 API에서 허용할 정렬 필드 전체 목록
-- 자기소개서 글자 수 계산 기준
 - 대시보드 마감 임박·예정 전형의 기본 조회 기간과 최대 항목 수
 - CORS 허용 Origin과 개발·운영 API Base URL 정책

@@ -17,3 +17,6 @@ app:
     secret: test-only-secret-that-is-longer-than-thirty-two-characters
     access-token-expiration: 1800s
     refresh-token-expiration: 1209600s
+  file-storage:
+    root: ${java.io.tmpdir}/applylog-test-files
+    max-file-size: 20MB

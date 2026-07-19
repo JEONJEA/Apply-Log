@@ -8,8 +8,13 @@ import { JobPostingDetailPage } from './JobPostingDetailPage'
 
 const companyApi = vi.hoisted(() => ({ listCompanies: vi.fn(), getCompany: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn(), deleteCompany: vi.fn() }))
 const postingApi = vi.hoisted(() => ({ listJobPostings: vi.fn(), getJobPosting: vi.fn(), createJobPosting: vi.fn(), updateJobPosting: vi.fn(), deleteJobPosting: vi.fn() }))
+const attachmentApi = vi.hoisted(() => ({
+  listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
+  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(),
+}))
 vi.mock('../features/companies/api', () => companyApi)
 vi.mock('../features/job-postings/api', () => postingApi)
+vi.mock('../features/job-posting-attachments/api', () => attachmentApi)
 vi.mock('../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
 
 const company = { id: 'company-1', name: 'Apply Corp', memo: '지원 예정', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
@@ -46,6 +51,7 @@ beforeEach(() => {
   companyApi.getCompany.mockResolvedValue(company)
   postingApi.listJobPostings.mockResolvedValue(page([posting]))
   postingApi.getJobPosting.mockResolvedValue(posting)
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([])
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -179,6 +185,8 @@ it('채용공고 상세에서 원문을 일반 텍스트로 표시한다', async
   expect(await screen.findByText(posting.originalContent)).toBeInTheDocument()
   expect(document.querySelector('[dangerouslySetInnerHTML]')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: new RegExp(company.name) })).toHaveAttribute('href', `/companies/${company.id}`)
+  expect(screen.getByRole('heading', { name: '채용공고 첨부파일' })).toBeInTheDocument()
+  expect(await screen.findByText('등록된 채용공고 첨부파일이 없습니다.')).toBeInTheDocument()
 })
 
 it('기업 목록, 기업 상세, 채용공고 상세 사이를 명시적 링크로 이동한다', async () => {

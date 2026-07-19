@@ -19,6 +19,7 @@ import com.applylog.jobposting.JobPosting;
 import com.applylog.jobposting.JobPostingRepository;
 import com.applylog.user.User;
 import com.applylog.user.UserRepository;
+import com.applylog.submissionfile.SubmissionFileCleanup;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
@@ -34,13 +35,16 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final JobPostingRepository jobPostingRepository;
     private final UserRepository userRepository;
+    private final SubmissionFileCleanup submissionFileCleanup;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               JobPostingRepository jobPostingRepository,
-                              UserRepository userRepository) {
+                              UserRepository userRepository,
+                              SubmissionFileCleanup submissionFileCleanup) {
         this.applicationRepository = applicationRepository;
         this.jobPostingRepository = jobPostingRepository;
         this.userRepository = userRepository;
+        this.submissionFileCleanup = submissionFileCleanup;
     }
 
     @Transactional
@@ -128,7 +132,9 @@ public class ApplicationService {
 
     @Transactional
     public void delete(UUID userId, UUID applicationId) {
-        applicationRepository.delete(findOwned(userId, applicationId));
+        Application application = findOwned(userId, applicationId);
+        submissionFileCleanup.deleteAllFor(application);
+        applicationRepository.delete(application);
     }
 
     private Specification<Application> ownedBy(UUID userId) {

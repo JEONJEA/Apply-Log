@@ -21,7 +21,8 @@ frontend/src/
 │  ├─ applications/
 │  ├─ recruitment-stages/
 │  ├─ cover-letters/
-│  ├─ files/
+│  ├─ submission-files/
+│  ├─ job-posting-attachments/
 │  └─ dashboard/
 ├─ components/
 ├─ api/
@@ -72,14 +73,15 @@ features/applications/
 
 - `auth/`: 로그인, 회원가입, 토큰 재발급·로그아웃과 인증 UI
 - `companies/`: 기업 목록·상세·폼
-- `job-postings/`: 채용공고 원문·일정·폼과 `JobPostingAttachment`
+- `job-postings/`: 채용공고 원문·일정·폼
+- `job-posting-attachments/`: `JobPostingAttachment` 업로드·목록·다운로드·수정·삭제
 - `applications/`: 지원 목록·필터·등록·상세 기본 정보와 전체 상태
 - `recruitment-stages/`: 전형 목록·타임라인·폼과 단계 상태
 - `cover-letters/`: 문항·현재 답변·글자 수·제출 상태
-- `files/`: `SubmissionFile` 업로드·목록·다운로드·삭제
+- `submission-files/`: `SubmissionFile` 업로드·목록·다운로드·수정·삭제
 - `dashboard/`: 통계 카드, 기간·상태 현황, 마감 공고와 예정 전형
 
-`JobPostingAttachment`는 추후 파일 모듈 작업에서 `job-postings`에, `SubmissionFile`은 `files`에 둬 목적을 구분한다. 현재 `job-postings` 기능에는 공고 메타데이터와 원문 폼만 포함한다.
+두 파일 도메인은 `job-posting-attachments/`와 `submission-files/`로 분리한다. 공통 파일 크기 표시와 `Content-Disposition` Blob 저장은 `utils/files.ts`, 공통 React Hook Form·Zod 업로드 폼은 `components/FileUploadForm.tsx`에 둔다. 내부 저장 키나 서버 경로는 프론트 타입에 포함하지 않는다.
 
 ### `components/`
 
@@ -120,12 +122,16 @@ features/applications/
 | `/dashboard` | DashboardPage | O | 현재는 임시 홈, 추후 지원 현황과 일정 |
 | `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
 | `/applications/new` | ApplicationCreatePage | O | 기존 기업·공고를 선택하는 새 지원 등록 |
-| `/applications/:applicationId` | ApplicationDetailPage | O | 지원 기본 정보·전형 절차, 연결 자원, 수정·삭제 |
+| `/applications/:applicationId` | ApplicationDetailPage | O | 지원 기본 정보·전형·자기소개서·제출 파일, 연결 자원, 수정·삭제 |
 | `/companies` | CompaniesPage | O | 기업 목록과 등록 |
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
 | `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 공고 원문과 첨부파일 |
 
-지원 상세는 기본 정보 패널과 `RecruitmentStagesSection`을 함께 조합한다. 전형 목록·폼·API·Query 훅·상태 라벨은 `features/recruitment-stages/`에 격리하며, `ApplicationDetailPage`는 `applicationId`만 전달한다. 자기소개서와 제출 파일은 아직 안내만 표시하며 후속 모듈에서도 같은 상세 페이지의 섹션 구성을 우선한다.
+지원 상세는 기본 정보 패널, `RecruitmentStagesSection`, `CoverLettersSection`, `SubmissionFilesSection`을 조합하며 각 섹션에는 `applicationId`만 전달한다. 채용공고 상세는 기본 정보 패널과 `JobPostingAttachmentsSection`을 조합하고 `jobPostingId`만 전달한다.
+
+파일 목록 Query Key에는 부모 ID를 포함한다. 업로드·수정·삭제 성공 시 해당 부모 파일 목록만 무효화한다. 다운로드는 공통 인증 Axios에서 `responseType: 'blob'`으로 받고 응답 `Content-Disposition` 파일명을 우선하며, Object URL은 클릭 직후 해제한다.
+
+`features/cover-letters/`는 API 타입과 호출, `applicationId`를 포함한 Query Key·Mutation, Zod 스키마, 상태 라벨, Unicode 코드 포인트 유틸리티, 문항·답변 폼과 섹션을 소유한다. 모든 성공 Mutation은 해당 지원의 문항 목록 Query를 무효화한다. 답변 서버 상태를 페이지 컴포넌트나 별도 전역 상태에 복제하지 않는다.
 
 알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. 현재 인증 MVP는 로그인 성공 후 `/dashboard`로 이동하며, 원래 보호 경로 복귀는 보호 화면이 늘어나는 단계에서 안전한 내부 경로만 허용하는 방식으로 추가한다.
 

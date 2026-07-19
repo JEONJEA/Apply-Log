@@ -4,6 +4,7 @@ import { getApiError } from '../api/errors'
 import { useCompaniesQuery } from '../features/companies/hooks'
 import { JobPostingForm, toFormDate } from '../features/job-postings/components/JobPostingForm'
 import { useDeleteJobPostingMutation, useJobPostingQuery, useUpdateJobPostingMutation } from '../features/job-postings/hooks'
+import { JobPostingAttachmentsSection } from '../features/job-posting-attachments/components/JobPostingAttachmentsSection'
 
 export function JobPostingDetailPage() {
   const { jobPostingId = '' } = useParams()
@@ -20,7 +21,7 @@ export function JobPostingDetailPage() {
   const value = posting.data
 
   const handleDelete = async () => {
-    if (!window.confirm(`'${value.title}' 채용공고를 삭제할까요?`)) return
+    if (!window.confirm(`'${value.title}' 채용공고와 연결된 첨부파일을 모두 삭제할까요?`)) return
     setDeleteError(null)
     try {
       await remove.mutateAsync(value.id)
@@ -48,5 +49,6 @@ export function JobPostingDetailPage() {
         {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
       </>}
     </div>
+    <JobPostingAttachmentsSection jobPostingId={value.id} />
   </section>
 }

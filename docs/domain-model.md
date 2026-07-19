@@ -5,7 +5,7 @@
 - 모든 업무 데이터는 최종적으로 한 명의 `User`에게 귀속된다.
 - 하위 자원 조회 시 상위 자원의 사용자 소유권을 확인한다.
 - 외부에 노출하는 식별자는 예측 가능성 완화를 위해 UUID 사용을 우선한다.
-- 일반 업무 엔티티는 생성 시각과 수정 시각을 가진다. 파일 메타데이터 엔티티는 `uploadedAt`을 생성 시각으로 사용하며 불변 메타데이터에는 별도 수정 시각을 두지 않을 수 있다.
+- 일반 업무 엔티티와 파일 메타데이터 엔티티는 `createdAt`, `updatedAt`을 가진다.
 - MVP의 자원 삭제 정책은 물리 삭제다.
 - API의 오프셋 포함 일시는 UTC로 변환해 저장한다.
 - Entity는 API에 직접 노출하지 않으며 요청·응답 DTO와 매핑한다.
@@ -83,8 +83,6 @@ erDiagram
 
 ### 3.4 JobPostingAttachment
 
-이 엔티티는 확정된 MVP 도메인 모델이지만 현재 기업·채용공고 작업에서는 생성하지 않으며 별도 파일 모듈에서 구현한다.
-
 외부 채용공고가 삭제되거나 변경된 뒤에도 원문을 확인할 수 있도록 보관하는 캡처 이미지 또는 PDF 등의 파일 메타데이터다. 실제 파일 바이트는 파일 저장소에 두며, `SubmissionFile`과 동일한 저장·검증·권한 규칙을 적용한다. 다만 `SubmissionFile`은 사용자가 기업에 제출한 문서이고, `JobPostingAttachment`는 기업 채용공고의 보관본이므로 서로 다른 엔티티와 API로 관리한다.
 
 | 필드 | 타입 예시 | 필수 | 제약/설명 |
@@ -94,11 +92,13 @@ erDiagram
 | attachmentType | JobPostingAttachmentType | O | 채용공고 첨부 유형 |
 | originalFileName | String | O | 표시용으로 정규화한 원본명 |
 | storageKey | String | O | 서버 생성 키, 유일, 외부 응답 노출 금지 |
-| mimeType | String | O | 검증된 MIME 유형 |
-| size | Long | O | 바이트 단위, 1 이상 10MB 이하 |
-| uploadedAt | Instant | O | 업로드 완료 시각 |
+| contentType | String | O | 검증된 MIME 유형 |
+| fileSize | Long | O | 바이트 단위, 1 이상 20MB 이하 |
+| description | String(1000) | X | 사용자 설명 |
+| createdAt | Instant | O | 업로드 완료 시각 |
+| updatedAt | Instant | O | 메타데이터 수정 시각 |
 
-규칙: 업로드, 조회, 다운로드, 삭제 전에 채용공고 소유권을 확인한다. 허용 확장자와 MIME 유형, 파일명, 저장 키, 실패 보상은 `SubmissionFile`과 같은 보안 규칙을 따른다.
+규칙: 업로드, 조회, 다운로드, 수정, 삭제 전에 채용공고 소유권과 URL의 부모-자식 관계를 확인한다. 유형은 `SCREENSHOT`, `PDF`, `TEXT`, `OTHER`이고 동일 유형을 여러 개 등록할 수 있다. 허용 확장자는 PDF, PNG, JPG, JPEG, WEBP, TXT다. 파일 바이트 교체는 지원하지 않고 유형과 설명만 수정한다.
 
 ### 3.5 Application
 
@@ -147,13 +147,13 @@ erDiagram
 |---|---|---:|---|
 | id | UUID | O | PK |
 | applicationId | UUID | O | FK → Application |
-| content | Text | O | 문항 내용 |
+| content | Text | O | 앞뒤 공백 제거 후 비어 있지 않은 문항 내용, 최대 5,000 Unicode 코드 포인트 |
 | sequence | Integer | O | 1 이상의 표시 순서 |
-| characterLimit | Integer | X | 양수인 글자 수 제한 |
+| characterLimit | Integer | X | 1 이상 20,000 이하인 답변 글자 수 제한 |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: `(applicationId, sequence)`는 유일하다.
+규칙: `(applicationId, sequence)`는 유일하다. 문항 삭제 후 남은 순서를 자동 재정렬하지 않으며, 같은 순서는 다른 지원 기록에서 사용할 수 있다.
 
 ### 3.8 CoverLetterAnswer
 
@@ -163,13 +163,15 @@ erDiagram
 |---|---|---:|---|
 | id | UUID | O | PK |
 | questionId | UUID | O | FK → CoverLetterQuestion, 유일 |
-| content | Text | O | 답변 내용 |
+| content | Text | O | 공백·줄바꿈을 보존하는 답변 원문, 최대 20,000 Unicode 코드 포인트 |
 | status | CoverLetterAnswerStatus | O | `DRAFT` 또는 `SUBMITTED` |
 | submittedAt | Instant | X | 현재 답변이 제출 상태가 된 시각 |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-관계: `CoverLetterQuestion`과 선택적 1:1이며 한 문항당 현재 답변 하나만 유지한다. 답변 길이는 연결된 문항의 `characterLimit`를 초과할 수 없다. `DRAFT`이면 `submittedAt`은 `null`이고, `DRAFT`에서 `SUBMITTED`로 바뀔 때 서버가 현재 시각을 기록한다. `SUBMITTED` 상태에서 내용만 수정하면 기존 `submittedAt`을 유지하며, 다시 `DRAFT`로 바꾸면 `submittedAt`을 `null`로 초기화한다. 버전 이력은 MVP 범위가 아니며 추후 확장 기능이다.
+관계: `CoverLetterQuestion`과 선택적 1:1이며 한 문항당 현재 답변 하나만 유지한다. 답변 길이는 연결된 문항의 `characterLimit`와 공통 20,000자 제한을 초과할 수 없다. `DRAFT`이면 `submittedAt`은 `null`이고, `DRAFT`에서 `SUBMITTED`로 바뀔 때 서버가 현재 시각을 기록한다. `SUBMITTED` 상태에서 내용만 수정하면 기존 `submittedAt`을 유지하며, 다시 `DRAFT`로 바꾸면 `submittedAt`을 `null`로 초기화한다. 이후 다시 `SUBMITTED`로 바꾸면 새 시각을 기록한다. 버전 이력은 MVP 범위가 아니며 추후 확장 기능이다.
+
+글자 수는 Java `String.codePointCount(0, content.length())`로 계산하고 API의 `characterCount`로 반환한다. 프론트엔드는 동등한 `Array.from(content).length`를 사용한다. 공백과 줄바꿈도 글자 수에 포함한다.
 
 ### 3.9 SubmissionFile
 
@@ -182,12 +184,15 @@ erDiagram
 | fileType | SubmissionFileType | O | 제출 파일 유형 |
 | originalFileName | String | O | 표시용으로 정규화한 원본명 |
 | storageKey | String | O | 서버 생성 키, 유일, 외부 응답 노출 금지 |
-| mimeType | String | O | 검증된 MIME 유형 |
-| size | Long | O | 바이트 단위, 1 이상 10MB 이하 |
-| uploadedAt | Instant | O | 업로드 완료 시각 |
-| createdAt | Instant | O | 생성 시각 |
+| contentType | String | O | 검증된 MIME 유형 |
+| fileSize | Long | O | 바이트 단위, 1 이상 20MB 이하 |
+| description | String(1000) | X | 사용자 설명 |
+| createdAt | Instant | O | 업로드 완료 시각 |
+| updatedAt | Instant | O | 메타데이터 수정 시각 |
 
-규칙: 업로드, 다운로드, 삭제 전에 지원 기록 소유권을 확인한다. 허용 확장자는 PDF, DOCX, PNG, JPG, JPEG이며 확장자와 실제 MIME 유형이 일치해야 한다. 메타데이터 저장과 파일 저장 사이 실패 시 보상 삭제 등 일관성 처리가 필요하다.
+규칙: 업로드, 조회, 다운로드, 수정, 삭제 전에 지원 기록 소유권과 URL의 부모-자식 관계를 확인한다. 허용 확장자는 PDF, DOC, DOCX, HWP, HWPX, PPT, PPTX, XLS, XLSX, TXT, PNG, JPG, JPEG다. 동일 유형을 여러 개 등록할 수 있고 파일 바이트 교체 없이 유형과 설명만 수정한다. 요청 Content-Type·확장자·Apache Tika 탐지 결과를 대조하며 HWP/HWPX의 OLE·ZIP 컨테이너 MIME만 예외로 허용한다.
+
+공통 저장 규칙: 실제 파일은 `FILE_STORAGE_ROOT` 아래 `users/{userId}/applications/{applicationId}/submissions/{fileId}` 또는 `users/{userId}/job-postings/{jobPostingId}/attachments/{fileId}`에 저장한다. 원본 파일명은 경로에 사용하지 않는다. 저장소 저장 후 DB를 기록하며 DB 실패 시 파일을 보상 삭제한다. 실제 파일 삭제 실패는 단일 자원과 부모 삭제를 모두 중단하고, 실제 파일이 이미 없으면 경고 로그 후 메타데이터를 정리한다.
 
 ## 4. 열거형
 
@@ -199,15 +204,15 @@ erDiagram
 | ApplicationStatus | `PLANNED`, `APPLIED`, `IN_PROGRESS`, `PASSED`, `FAILED`, `WITHDRAWN` |
 | StageStatus | `PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, `SKIPPED` |
 | CoverLetterAnswerStatus | `DRAFT`, `SUBMITTED` |
-| SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `TRANSCRIPT`, `OTHER` |
-| JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `OTHER` |
+| SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `CAREER_DESCRIPTION`, `CERTIFICATE`, `OTHER` |
+| JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `TEXT`, `OTHER` |
 
 ## 5. 삭제 및 참조 정책
 
 - 사용자는 MVP에서 직접 삭제하지 않는다.
 - `Company`에 채용공고가 남아 있으면 삭제를 거부한다.
-- `JobPosting`에 같은 사용자의 지원 기록이 남아 있으면 삭제를 `409 Conflict`로 거부한다. 지원 기록이 없으면 삭제할 수 있으며, 추후 첨부파일 모듈이 구현되면 `JobPostingAttachment` 메타데이터와 실제 저장 파일도 함께 물리 삭제한다.
-- `Application`은 하위 자원의 aggregate root다. 현재 구현된 `RecruitmentStage`는 JPA `cascade = ALL`, `orphanRemoval = true`로 함께 물리 삭제한다. 추후 자기소개서 문항·답변과 제출 파일 메타데이터·실제 파일도 같은 삭제 경계에 포함한다.
+- `JobPosting`에 같은 사용자의 지원 기록이 남아 있으면 삭제를 `409 Conflict`로 거부한다. 지원 기록이 없으면 연결된 `JobPostingAttachment` 실제 파일과 메타데이터를 먼저 삭제한 뒤 공고를 물리 삭제한다.
+- `Application`은 하위 자원의 aggregate root다. `RecruitmentStage`, `CoverLetterQuestion`과 답변은 JPA 연쇄 삭제하고, `SubmissionFile`은 실제 파일과 메타데이터를 먼저 정리한 뒤 지원 기록을 삭제한다.
 - `CoverLetterQuestion` 삭제 시 연결된 `CoverLetterAnswer`를 함께 삭제한다.
 - 참조 충돌은 `409 Conflict`로 응답한다.
 
@@ -216,12 +221,12 @@ erDiagram
 - `User(email)` unique
 - `Company(userId, name)`
 - `JobPosting(userId, companyId)`, `JobPosting(userId, recruitmentDeadlineAt)`
-- `JobPostingAttachment(jobPostingId)`, `JobPostingAttachment(storageKey)` unique
+- `JobPostingAttachment(jobPostingId, createdAt)`, `JobPostingAttachment(storageKey)` unique
 - `Application(userId, applicationYear, half, status)`, `Application(userId, employmentType)`
 - `RecruitmentStage(applicationId, sequence)` unique
 - `CoverLetterQuestion(applicationId, sequence)` unique
 - `CoverLetterAnswer(questionId)` unique
-- `SubmissionFile(applicationId)`, `SubmissionFile(storageKey)` unique
+- `SubmissionFile(applicationId, createdAt)`, `SubmissionFile(storageKey)` unique
 
 ## 7. 화면 조회 모델과의 경계
 

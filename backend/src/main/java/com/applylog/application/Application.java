@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.applylog.jobposting.JobPosting;
+import com.applylog.coverletter.CoverLetterQuestion;
 import com.applylog.recruitment.RecruitmentStage;
 import com.applylog.user.User;
 import jakarta.persistence.CascadeType;
@@ -48,6 +49,9 @@ public class Application {
 
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RecruitmentStage> recruitmentStages = new ArrayList<>();
+
+    @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<CoverLetterQuestion> coverLetterQuestions = new ArrayList<>();
 
     @Column(name = "application_year", nullable = false)
     private int applicationYear;
