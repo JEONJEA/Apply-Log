@@ -38,16 +38,16 @@ public class JobPosting {
     @JoinColumn(name = "company_id", nullable = false)
     private Company company;
 
-    @Column(nullable = false, length = 255)
+    @Column(length = 255)
     private String title;
 
-    @Column(nullable = false, length = 200)
+    @Column(length = 200)
     private String position;
 
     @Column(name = "recruitment_start_at")
     private Instant recruitmentStartAt;
 
-    @Column(name = "recruitment_deadline_at", nullable = false)
+    @Column(name = "recruitment_deadline_at")
     private Instant recruitmentDeadlineAt;
 
     @Column(name = "source_url", length = 2048)

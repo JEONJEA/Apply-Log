@@ -13,7 +13,7 @@ export interface CoverLetterAnswer {
 export interface CoverLetterQuestion {
   id: string
   applicationId: string
-  content: string
+  content: string | null
   sequence: number
   characterLimit: number | null
   answer: CoverLetterAnswer | null

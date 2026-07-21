@@ -14,12 +14,23 @@ const apiMocks = vi.hoisted(() => ({
   login: vi.fn(),
   logout: vi.fn(),
   getCurrentUser: vi.fn(),
+  getDashboard: vi.fn(),
 }))
 
 vi.mock('../features/auth/api', () => ({
   ...apiMocks,
   getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null,
 }))
+
+vi.mock('../features/dashboard/api', () => ({
+  getDashboard: apiMocks.getDashboard,
+}))
+
+const emptyDashboard = {
+  summary: { totalApplications: 0, plannedApplications: 0, activeApplications: 0, passedApplications: 0, failedApplications: 0, withdrawnApplications: 0 },
+  applicationStatusCounts: ['PLANNED', 'APPLIED', 'IN_PROGRESS', 'PASSED', 'FAILED', 'WITHDRAWN'].map((status) => ({ status, count: 0 })),
+  upcomingDeadlines: [], upcomingStages: [], recentApplications: [],
+}
 
 const tokens = {
   tokenType: 'Bearer' as const,
@@ -54,6 +65,7 @@ function renderRoutes(initialEntry: string) {
 beforeEach(() => {
   tokenStorage.clear()
   vi.clearAllMocks()
+  apiMocks.getDashboard.mockResolvedValue(emptyDashboard)
 })
 
 it('회원가입 폼의 이메일, 비밀번호 정책과 확인 일치를 검증한다', async () => {
@@ -96,7 +108,7 @@ it('로그인 성공 후 보호 페이지로 이동해 현재 사용자 정보�
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
 
   expect(await screen.findByText(user.email)).toBeInTheDocument()
-  expect(screen.getByText('대시보드 통계는 추후 구현됩니다.')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '지원 대시보드' })).toBeInTheDocument()
 })
 
 it('공개 로그인과 회원가입 화면에는 내비게이션을 표시하지 않는다', () => {
@@ -127,7 +139,7 @@ it('보호 페이지에 공통 내비게이션을 표시하고 현재 메뉴와 
   expect(screen.getByRole('link', { name: '지원 현황' })).toHaveAttribute('aria-current', 'page')
 
   fireEvent.click(screen.getByRole('link', { name: 'ApplyLog 홈' }))
-  expect(await screen.findByRole('heading', { name: 'ApplyLog에 오신 것을 환영합니다.' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '지원 대시보드' })).toBeInTheDocument()
 })
 
 it('로그인 실패의 통일된 오류 메시지를 표시한다', async () => {

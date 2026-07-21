@@ -53,7 +53,7 @@ it('문항 영역의 로딩, 빈 상태와 API 오류를 표시한다', async ()
   const loading = renderSection()
   expect(screen.getByRole('status')).toHaveTextContent('자기소개서 문항을 불러오는 중')
   resolve([])
-  expect(await screen.findByText('등록된 자기소개서 문항이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('등록된 자기소개서가 없습니다.')).toBeInTheDocument()
   loading.unmount()
 
   coverLetterApi.listCoverLetterQuestions.mockRejectedValue({ apiError: { message: '문항 조회 오류' } })
@@ -83,8 +83,7 @@ it('문항 폼을 코드 포인트 기준으로 검증하고 등록 후 목록�
   fireEvent.change(screen.getByLabelText('문항 순서'), { target: { value: '0' } })
   fireEvent.change(screen.getByLabelText('답변 글자 수 제한'), { target: { value: '20001' } })
   fireEvent.click(screen.getByRole('button', { name: '문항 등록' }))
-  expect(await screen.findByText('자기소개서 문항을 입력해 주세요.')).toBeInTheDocument()
-  expect(screen.getByText('문항 순서는 1 이상이어야 합니다.')).toBeInTheDocument()
+  expect(await screen.findByText('문항 순서는 1 이상이어야 합니다.')).toBeInTheDocument()
   expect(screen.getByText('답변 글자 수 제한은 1자 이상 20,000자 이하여야 합니다.')).toBeInTheDocument()
 
   fireEvent.change(screen.getByLabelText('문항 내용'), { target: { value: '  지원 동기 😀  ' } })
@@ -130,7 +129,7 @@ it('문항을 수정하고 서버에서 갱신한 순서와 제한을 표시한�
   expect(screen.getByText('답변 제한 500자')).toBeInTheDocument()
 })
 
-it('답변 글자 수를 이모지 코드 포인트로 표시하고 제한을 검증하며 공백을 보존해 저장한다', async () => {
+it('답변 글자 수를 코드 포인트로 표시하고 권장 제한 초과를 경고하면서 저장한다', async () => {
   const limitedQuestion = { ...thirdQuestion, characterLimit: 3 }
   const saved = { ...draftAnswer, content: '😀\n ', characterCount: 3 }
   coverLetterApi.listCoverLetterQuestions.mockResolvedValueOnce([limitedQuestion]).mockResolvedValue([
@@ -141,16 +140,11 @@ it('답변 글자 수를 이모지 코드 포인트로 표시하고 제한을 �
   fireEvent.click(await screen.findByRole('button', { name: '답변 작성' }))
   fireEvent.change(screen.getByLabelText('답변 내용'), { target: { value: '😀😀😀😀' } })
   expect(screen.getByText('4 / 3')).toHaveClass('over-limit')
-  fireEvent.click(screen.getByRole('button', { name: '답변 저장' }))
-  expect(await screen.findByText('답변은 최대 3자까지 작성할 수 있습니다.')).toBeInTheDocument()
-  expect(coverLetterApi.upsertCoverLetterAnswer).not.toHaveBeenCalled()
-
-  fireEvent.change(screen.getByLabelText('답변 내용'), { target: { value: '😀\n ' } })
-  expect(screen.getByText('3 / 3')).toBeInTheDocument()
+  expect(screen.getByText('1자 초과했지만 저장할 수 있습니다.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '답변 저장' }))
   await waitFor(() => expect(coverLetterApi.upsertCoverLetterAnswer.mock.calls[0][0]).toEqual({
     applicationId, questionId: limitedQuestion.id,
-    input: { content: '😀\n ', status: 'DRAFT' },
+    input: { content: '😀😀😀😀', status: 'DRAFT' },
   }))
 })
 

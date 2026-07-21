@@ -24,7 +24,7 @@ function displayDate(value: string | null) {
 
 function questionInitialValues(question: CoverLetterQuestion) {
   return {
-    content: question.content,
+    content: question.content ?? '',
     sequence: String(question.sequence),
     characterLimit: question.characterLimit == null ? '' : String(question.characterLimit),
   }
@@ -120,7 +120,7 @@ export function CoverLettersSection({ applicationId }: Props) {
       {getApiError(questions.error)?.message ?? '자기소개서 문항을 불러오지 못했습니다.'}
     </p>}
     {questions.isSuccess && questions.data.length === 0
-      && <p className="empty-state">등록된 자기소개서 문항이 없습니다.</p>}
+      && <p className="empty-state">등록된 자기소개서가 없습니다.</p>}
     {questions.isSuccess && questions.data.length > 0 && <ol className="cover-letter-list">
       {questions.data.map((question) => <li key={question.id} className="cover-letter-card">
         {editingQuestionId === question.id ? <CoverLetterQuestionForm
@@ -140,7 +140,7 @@ export function CoverLettersSection({ applicationId }: Props) {
             <span className="muted">답변 제한 {question.characterLimit == null
               ? '20,000자' : `${formatCharacterCount(question.characterLimit)}자`}</span>
           </div>
-          <p className="text-block cover-letter-question-content">{question.content}</p>
+          <p className="text-block cover-letter-question-content">{question.content || '문항 미입력'}</p>
           <div className="button-row">
             <button type="button" className="secondary" onClick={() => {
               clearMessages()

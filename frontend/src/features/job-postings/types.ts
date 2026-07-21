@@ -2,10 +2,10 @@ export interface JobPostingSummary {
   id: string
   companyId: string
   companyName: string
-  title: string
-  position: string
+  title: string | null
+  position: string | null
   recruitmentStartAt: string | null
-  recruitmentDeadlineAt: string
+  recruitmentDeadlineAt: string | null
   sourceUrl: string | null
   createdAt: string
   updatedAt: string
@@ -13,10 +13,10 @@ export interface JobPostingSummary {
 export interface JobPostingDetail extends JobPostingSummary { originalContent: string | null }
 export interface JobPostingInput {
   companyId: string
-  title: string
-  position: string
+  title: string | null
+  position: string | null
   recruitmentStartAt: string | null
-  recruitmentDeadlineAt: string
+  recruitmentDeadlineAt: string | null
   sourceUrl: string | null
   originalContent: string | null
 }

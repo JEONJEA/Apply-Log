@@ -28,8 +28,9 @@ export function JobPostingForm({ companies, initialValues, defaultCompanyId, sub
 
   const submit = form.handleSubmit(async (values) => {
     try {
-      await onSubmit({ ...values, recruitmentStartAt: toApiDate(values.recruitmentStartAt),
-        recruitmentDeadlineAt: toApiDate(values.recruitmentDeadlineAt)!,
+      await onSubmit({ ...values, title: values.title.trim() || null, position: values.position.trim() || null,
+        recruitmentStartAt: toApiDate(values.recruitmentStartAt),
+        recruitmentDeadlineAt: toApiDate(values.recruitmentDeadlineAt),
         sourceUrl: values.sourceUrl || null, originalContent: values.originalContent || null })
     } catch (submitError) {
       getApiError(submitError)?.fieldErrors?.forEach(({ field, reason }) => {

@@ -119,9 +119,9 @@ features/applications/
 |---|---|---:|---|
 | `/login` | LoginPage | X | 로그인 |
 | `/signup` | SignupPage | X | 회원가입 |
-| `/dashboard` | DashboardPage | O | 현재는 임시 홈, 추후 지원 현황과 일정 |
+| `/dashboard` | DashboardPage | O | 지원 요약, 상태 현황, 마감 공고, 예정 전형과 최근 지원 |
 | `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
-| `/applications/new` | ApplicationCreatePage | O | 기존 기업·공고를 선택하는 새 지원 등록 |
+| `/applications/new` | ApplicationCreatePage | O | 기업·공고 선택/생성과 후속 자원을 한 페이지에서 관리하는 통합 등록 |
 | `/applications/:applicationId` | ApplicationDetailPage | O | 지원 기본 정보·전형·자기소개서·제출 파일, 연결 자원, 수정·삭제 |
 | `/companies` | CompaniesPage | O | 기업 목록과 등록 |
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
@@ -138,6 +138,10 @@ features/applications/
 인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인·회원가입은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
+
+대시보드는 `features/dashboard`의 타입, API, Query 훅과 섹션 컴포넌트를 조합한다. `GET /dashboard`를 한 번 호출하며 Application, JobPosting, RecruitmentStage 생성·수정·삭제 성공 후 `dashboardKeys.all`만 명시적으로 무효화한다. 상태 라벨은 `features/applications/labels`, 전형 라벨은 `features/recruitment-stages/labels`를 재사용한다.
+
+통합 지원 화면은 `features/application-workspace`의 접기·펼치기 UI와 기존 기업·공고·지원·전형·자기소개서·파일 API를 조합한다. 모든 섹션을 즉시 렌더링하고 ID가 필요한 하위 데이터와 File 객체는 컴포넌트 로컬 상태에 대기시킨다. 저장 시 기업 → 채용공고 → 지원을 만든 뒤 입력된 대기 항목만 순차 전송하므로 통합 POST API가 없다. Blob 미리보기 URL은 항목 제거 또는 unmount 시 해제한다.
 
 ## 5. 데이터와 상태 관리
 

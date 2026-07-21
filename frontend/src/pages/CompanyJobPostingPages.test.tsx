@@ -186,7 +186,7 @@ it('채용공고 상세에서 원문을 일반 텍스트로 표시한다', async
   expect(document.querySelector('[dangerouslySetInnerHTML]')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: new RegExp(company.name) })).toHaveAttribute('href', `/companies/${company.id}`)
   expect(screen.getByRole('heading', { name: '채용공고 첨부파일' })).toBeInTheDocument()
-  expect(await screen.findByText('등록된 채용공고 첨부파일이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('등록된 채용공고 자료가 없습니다.')).toBeInTheDocument()
 })
 
 it('기업 목록, 기업 상세, 채용공고 상세 사이를 명시적 링크로 이동한다', async () => {

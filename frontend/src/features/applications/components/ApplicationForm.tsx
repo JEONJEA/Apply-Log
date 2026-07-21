@@ -13,27 +13,33 @@ interface Props {
   error?: unknown
   pending?: boolean
   onSubmit: (input: Omit<ApplicationCreateInput, 'jobPostingId'>) => Promise<void>
+  secondarySubmitLabel?: string
+  onSecondarySubmit?: (input: Omit<ApplicationCreateInput, 'jobPostingId'>) => Promise<void>
   onCancel?: () => void
 }
 
 const defaultValues: ApplicationFormValues = {
-  jobPostingId: '', applicationYear: String(new Date().getFullYear()), half: 'FIRST_HALF',
-  employmentType: 'FULL_TIME', appliedAt: '', status: 'PLANNED', memo: '',
+  jobPostingId: '', applicationYear: '', half: '',
+  employmentType: '', appliedAt: '', status: '', memo: '',
 }
 
 function toApiDate(value: string) { return value ? new Date(value).toISOString() : null }
 
-export function ApplicationForm({ initialValues, jobPostingName, submitLabel, error, pending, onSubmit, onCancel }: Props) {
+export function ApplicationForm({ initialValues, jobPostingName, submitLabel, secondarySubmitLabel,
+  error, pending, onSubmit, onSecondarySubmit, onCancel }: Props) {
   const form = useForm<ApplicationFormValues>({ resolver: zodResolver(applicationSchema), defaultValues: initialValues ?? defaultValues })
   useEffect(() => { if (initialValues) form.reset(initialValues) }, [form, initialValues])
 
-  const submit = form.handleSubmit(async (values) => {
+  const submit = form.handleSubmit(async (values, event) => {
     try {
-      await onSubmit({
-        applicationYear: Number(values.applicationYear), half: values.half,
-        employmentType: values.employmentType, appliedAt: toApiDate(values.appliedAt),
-        status: values.status, memo: values.memo || null,
-      })
+      const input = {
+        applicationYear: values.applicationYear ? Number(values.applicationYear) : null,
+        half: values.half || null,
+        employmentType: values.employmentType || null, appliedAt: toApiDate(values.appliedAt),
+        status: values.status || null, memo: values.memo || null,
+      }
+      const submitter = (event?.nativeEvent as SubmitEvent | undefined)?.submitter as HTMLButtonElement | null
+      await (submitter?.value === 'all' && onSecondarySubmit ? onSecondarySubmit(input) : onSubmit(input))
     } catch (submitError) {
       getApiError(submitError)?.fieldErrors?.forEach(({ field, reason }) => {
         if (field in values) form.setError(field as keyof ApplicationFormValues, { message: reason })
@@ -46,14 +52,16 @@ export function ApplicationForm({ initialValues, jobPostingName, submitLabel, er
     {jobPostingName && <p><strong>채용공고</strong> {jobPostingName}</p>}
     <label>지원 연도<input aria-label="지원 연도" inputMode="numeric" maxLength={4} {...form.register('applicationYear')} /></label>
     {form.formState.errors.applicationYear && <p className="field-error">{form.formState.errors.applicationYear.message}</p>}
-    <label>반기<select aria-label="반기" {...form.register('half')}>{applicationHalfOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    <label>고용 형태<select aria-label="고용 형태" {...form.register('employmentType')}>{employmentTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label>반기<select aria-label="반기" {...form.register('half')}><option value="">미입력</option>{applicationHalfOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label>고용 형태<select aria-label="고용 형태" {...form.register('employmentType')}><option value="">미입력</option>{employmentTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
     <label>실제 지원 일시<input aria-label="실제 지원 일시" type="datetime-local" {...form.register('appliedAt')} /></label>
     <p className="field-help">지원하지 않았거나 정확한 시각을 모르면 비워 둘 수 있습니다.</p>
-    <label>지원 상태<select aria-label="지원 상태" {...form.register('status')}>{applicationStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label>지원 상태<select aria-label="지원 상태" {...form.register('status')}><option value="">미입력</option>{applicationStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
     <label>메모<textarea aria-label="메모" rows={6} {...form.register('memo')} /></label>
     {Boolean(error) && !apiError?.fieldErrors?.length && <p role="alert" className="form-error">{apiError?.message ?? '지원 기록 저장에 실패했습니다.'}</p>}
-    <div className="button-row"><button disabled={pending}>{submitLabel}</button>{onCancel && <button type="button" className="secondary" onClick={onCancel}>취소</button>}</div>
+    <div className="button-row"><button value="base" disabled={pending}>{submitLabel}</button>
+      {secondarySubmitLabel && <button value="all" disabled={pending}>{secondarySubmitLabel}</button>}
+      {onCancel && <button type="button" className="secondary" onClick={onCancel}>취소</button>}</div>
   </form>
 }
 

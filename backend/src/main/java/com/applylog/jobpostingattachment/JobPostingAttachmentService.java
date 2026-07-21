@@ -26,6 +26,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class JobPostingAttachmentService implements JobPostingAttachmentCleanup {
     private static final Logger log = LoggerFactory.getLogger(JobPostingAttachmentService.class);
+    private static final java.util.Set<String> PREVIEW_CONTENT_TYPES = java.util.Set.of(
+            "image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain");
 
     private final JobPostingAttachmentRepository repository;
     private final JobPostingRepository jobPostingRepository;
@@ -82,6 +84,16 @@ public class JobPostingAttachmentService implements JobPostingAttachmentCleanup 
     @Transactional(readOnly = true)
     public FileDownload download(UUID userId, UUID jobPostingId, UUID attachmentId) {
         JobPostingAttachment file = findOwned(userId, jobPostingId, attachmentId);
+        StoredFile stored = storage.load(file.getStorageKey());
+        return new FileDownload(stored.resource(), file.getOriginalFileName(), file.getContentType(), stored.size());
+    }
+
+    @Transactional(readOnly = true)
+    public FileDownload preview(UUID userId, UUID jobPostingId, UUID attachmentId) {
+        JobPostingAttachment file = findOwned(userId, jobPostingId, attachmentId);
+        if (!PREVIEW_CONTENT_TYPES.contains(file.getContentType())) {
+            throw invalid("contentType", "이 파일 형식은 화면에서 미리 볼 수 없습니다.");
+        }
         StoredFile stored = storage.load(file.getStorageKey());
         return new FileDownload(stored.resource(), file.getOriginalFileName(), file.getContentType(), stored.size());
     }

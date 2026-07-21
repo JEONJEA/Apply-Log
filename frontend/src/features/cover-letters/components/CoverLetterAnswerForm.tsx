@@ -48,6 +48,9 @@ export function CoverLetterAnswerForm({
     <p className={`character-counter${count > effectiveLimit ? ' over-limit' : ''}`} aria-live="polite">
       {formatCharacterCount(count)} / {formatCharacterCount(effectiveLimit)}
     </p>
+    {characterLimit != null && count > characterLimit && <p className="field-error" role="status">
+      {formatCharacterCount(count - characterLimit)}자 초과했지만 저장할 수 있습니다.
+    </p>}
     {form.formState.errors.content && <p className="field-error">{form.formState.errors.content.message}</p>}
     <label>답변 상태<select aria-label="답변 상태" {...form.register('status')}>
       {answerStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

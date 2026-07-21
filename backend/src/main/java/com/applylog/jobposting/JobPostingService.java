@@ -50,10 +50,10 @@ public class JobPostingService {
     public JobPostingDetail create(UUID userId, JobPostingCreateRequest request) {
         User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("사용자를 찾을 수 없습니다."));
         Company company = findOwnedCompany(userId, request.companyId());
-        String title = requiredText(request.title(), "title", "공고명", 255);
-        String position = requiredText(request.position(), "position", "지원 직무", 200);
+        String title = optionalText(request.title(), "title", "공고명", 255);
+        String position = optionalText(request.position(), "position", "지원 직무", 200);
         Instant start = toInstant(request.recruitmentStartAt());
-        Instant deadline = request.recruitmentDeadlineAt().toInstant();
+        Instant deadline = toInstant(request.recruitmentDeadlineAt());
         validatePeriod(start, deadline);
         String url = validateUrl(request.sourceUrl());
         return JobPostingDetail.from(repository.save(JobPosting.create(
@@ -89,12 +89,11 @@ public class JobPostingService {
             if (request.companyId() == null) throw invalid("companyId", "기업은 필수입니다.");
             posting.updateCompany(findOwnedCompany(userId, request.companyId()));
         }
-        if (request.hasTitle()) posting.updateTitle(requiredText(request.title(), "title", "공고명", 255));
-        if (request.hasPosition()) posting.updatePosition(requiredText(request.position(), "position", "지원 직무", 200));
+        if (request.hasTitle()) posting.updateTitle(optionalText(request.title(), "title", "공고명", 255));
+        if (request.hasPosition()) posting.updatePosition(optionalText(request.position(), "position", "지원 직무", 200));
         if (request.hasRecruitmentStartAt()) posting.updateRecruitmentStartAt(toInstant(request.recruitmentStartAt()));
         if (request.hasRecruitmentDeadlineAt()) {
-            if (request.recruitmentDeadlineAt() == null) throw invalid("recruitmentDeadlineAt", "모집 마감 일시는 필수입니다.");
-            posting.updateRecruitmentDeadlineAt(request.recruitmentDeadlineAt().toInstant());
+            posting.updateRecruitmentDeadlineAt(toInstant(request.recruitmentDeadlineAt()));
         }
         if (request.hasSourceUrl()) posting.updateSourceUrl(validateUrl(request.sourceUrl()));
         if (request.hasOriginalContent()) posting.updateOriginalContent(request.originalContent());
@@ -128,15 +127,15 @@ public class JobPostingService {
         return spec.and((root, query, cb) -> cb.like(cb.lower(root.get(field)), "%" + escaped + "%", '\\'));
     }
 
-    private String requiredText(String value, String field, String label, int max) {
-        if (value == null || value.trim().isEmpty()) throw invalid(field, label + "은 필수입니다.");
+    private String optionalText(String value, String field, String label, int max) {
+        if (value == null || value.trim().isEmpty()) return null;
         String normalized = value.trim();
         if (normalized.length() > max) throw invalid(field, label + "은 " + max + "자 이하여야 합니다.");
         return normalized;
     }
 
     private void validatePeriod(Instant start, Instant deadline) {
-        if (start != null && !start.isBefore(deadline)) throw invalid("recruitmentStartAt", "모집 시작 일시는 마감 일시보다 빨라야 합니다.");
+        if (start != null && deadline != null && !start.isBefore(deadline)) throw invalid("recruitmentStartAt", "모집 시작 일시는 마감 일시보다 빨라야 합니다.");
     }
 
     private String validateUrl(String value) {

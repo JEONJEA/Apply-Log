@@ -42,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -76,6 +77,7 @@ class FileModuleIntegrationTest {
     @Autowired SubmissionFileRepository submissionFileRepository;
     @Autowired JobPostingAttachmentRepository attachmentRepository;
     @Autowired FileStorageProperties storageProperties;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     private User owner;
     private User other;
@@ -208,6 +210,47 @@ class FileModuleIntegrationTest {
         assertThat(Files.exists(firstPath)).isFalse();
         assertThat(Files.exists(secondPath)).isFalse();
         assertThat(attachmentRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void previewsImagesAndPdfInlineWithOwnershipMimeAndMissingFileProtection() throws Exception {
+        UUID imageId = uploadAttachment(postingWithoutApplication.getId(), owner,
+                new MockMultipartFile("file", "capture.png", "image/png", PNG), "SCREENSHOT", null);
+        UUID pdfId = uploadAttachment(postingWithoutApplication.getId(), owner,
+                new MockMultipartFile("file", "posting.pdf", "application/pdf", PDF), "PDF", null);
+
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        postingWithoutApplication.getId(), imageId).with(auth(owner)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().longValue("Content-Length", PNG.length))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inline")))
+                .andExpect(header().doesNotExist("X-Storage-Key"))
+                .andExpect(content().bytes(PNG));
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        postingWithoutApplication.getId(), pdfId).with(auth(owner)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inline")));
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        postingWithoutApplication.getId(), imageId).with(auth(other)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        application.getJobPosting().getId(), imageId).with(auth(owner)))
+                .andExpect(status().isNotFound());
+
+        jdbcTemplate.update("update job_posting_attachments set content_type = ? where id = ?",
+                "application/octet-stream", pdfId.toString());
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        postingWithoutApplication.getId(), pdfId).with(auth(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("contentType"));
+
+        Path imagePath = storageRoot().resolve(attachmentRepository.findById(imageId).orElseThrow().getStorageKey());
+        Files.delete(imagePath);
+        mockMvc.perform(get("/api/v1/job-postings/{postingId}/attachments/{id}/preview",
+                        postingWithoutApplication.getId(), imageId).with(auth(owner)))
+                .andExpect(status().isInternalServerError());
     }
 
     @Test

@@ -98,10 +98,10 @@ export function ApplicationsPage() {
       {applications.isError && <p role="alert">{getApiError(applications.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>}
       {applications.data?.content.length === 0 && <p className="empty-state">조건에 맞는 지원 기록이 없습니다.</p>}
       <div className="card-list">{applications.data?.content.map((application) => <article className="item-card" key={application.id}>
-        <h2><Link to={`/applications/${application.id}`}>{application.companyName}</Link></h2>
-        <p><strong>{application.jobPostingTitle}</strong> · {application.position}</p>
-        <p>{application.applicationYear}년 {applicationHalfLabel[application.half]} · {employmentTypeLabel[application.employmentType]}</p>
-        <p><span className="status-badge">{applicationStatusLabel[application.status]}</span></p>
+        <h2><Link to={`/applications/${application.id}`}>{application.companyName ?? application.temporaryTitle ?? '임시 지원 기록'}</Link></h2>
+        <p><strong>{application.jobPostingTitle || '등록된 채용공고 정보가 없습니다.'}</strong>{application.position ? ` · ${application.position}` : ''}</p>
+        <p>{application.applicationYear ? `${application.applicationYear}년` : '지원 연도 미입력'} {application.half ? applicationHalfLabel[application.half] : ''} · {application.employmentType ? employmentTypeLabel[application.employmentType] : '고용 형태 미입력'}</p>
+        <p><span className="status-badge">{application.status ? applicationStatusLabel[application.status] : '결과 미입력'}</span></p>
         <p className="muted">실제 지원 {application.appliedAt ? new Date(application.appliedAt).toLocaleString('ko-KR') : '미입력'}</p>
         <p className="muted">최근 수정 {new Date(application.updatedAt).toLocaleString('ko-KR')}</p>
       </article>)}</div>

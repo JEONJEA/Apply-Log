@@ -6,7 +6,6 @@ export const ANSWER_MAX_LENGTH = 20_000
 
 export const coverLetterQuestionSchema = z.object({
   content: z.string()
-    .refine((value) => value.trim().length > 0, '자기소개서 문항을 입력해 주세요.')
     .refine((value) => codePointCount(value.trim()) <= QUESTION_MAX_LENGTH,
       '자기소개서 문항은 최대 5,000자까지 작성할 수 있습니다.'),
   sequence: z.string()
@@ -23,12 +22,12 @@ export const coverLetterQuestionSchema = z.object({
 export type CoverLetterQuestionFormValues = z.infer<typeof coverLetterQuestionSchema>
 
 export function createCoverLetterAnswerSchema(characterLimit: number | null) {
-  const effectiveLimit = characterLimit ?? ANSWER_MAX_LENGTH
+  void characterLimit
   return z.object({
     content: z.string()
       .min(1, '자기소개서 답변을 입력해 주세요.')
-      .refine((value) => codePointCount(value) <= effectiveLimit,
-        `답변은 최대 ${effectiveLimit.toLocaleString('ko-KR')}자까지 작성할 수 있습니다.`),
+      .refine((value) => codePointCount(value) <= ANSWER_MAX_LENGTH,
+        `답변은 최대 ${ANSWER_MAX_LENGTH.toLocaleString('ko-KR')}자까지 작성할 수 있습니다.`),
     status: z.enum(['DRAFT', 'SUBMITTED'], { message: '답변 상태를 선택해 주세요.' }),
   })
 }

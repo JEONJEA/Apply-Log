@@ -4,16 +4,17 @@ export type ApplicationStatus = 'PLANNED' | 'APPLIED' | 'IN_PROGRESS' | 'PASSED'
 
 export interface ApplicationSummary {
   id: string
-  jobPostingId: string
-  companyId: string
-  companyName: string
-  jobPostingTitle: string
-  position: string
-  applicationYear: number
-  half: ApplicationHalf
-  employmentType: EmploymentType
+  jobPostingId: string | null
+  companyId: string | null
+  companyName: string | null
+  temporaryTitle: string | null
+  jobPostingTitle: string | null
+  position: string | null
+  applicationYear: number | null
+  half: ApplicationHalf | null
+  employmentType: EmploymentType | null
   appliedAt: string | null
-  status: ApplicationStatus
+  status: ApplicationStatus | null
   createdAt: string
   updatedAt: string
 }
@@ -22,30 +23,32 @@ export interface ApplicationJobPostingSummary {
   id: string
   companyId: string
   companyName: string
-  title: string
-  position: string
+  title: string | null
+  position: string | null
 }
 
 export interface ApplicationDetail {
   id: string
-  jobPosting: ApplicationJobPostingSummary
-  applicationYear: number
-  half: ApplicationHalf
-  employmentType: EmploymentType
+  jobPosting: ApplicationJobPostingSummary | null
+  temporaryTitle: string | null
+  applicationYear: number | null
+  half: ApplicationHalf | null
+  employmentType: EmploymentType | null
   appliedAt: string | null
-  status: ApplicationStatus
+  status: ApplicationStatus | null
   memo: string | null
   createdAt: string
   updatedAt: string
 }
 
 export interface ApplicationCreateInput {
-  jobPostingId: string
-  applicationYear: number
-  half: ApplicationHalf
-  employmentType: EmploymentType
+  jobPostingId: string | null
+  temporaryTitle?: string | null
+  applicationYear: number | null
+  half: ApplicationHalf | null
+  employmentType: EmploymentType | null
   appliedAt: string | null
-  status: ApplicationStatus
+  status: ApplicationStatus | null
   memo: string | null
 }
 

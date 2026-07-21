@@ -74,6 +74,18 @@ class JobPostingIntegrationTest {
     }
 
     @Test
+    void createsCompanyLinkedPostingWithAllOptionalDetailsEmpty() throws Exception {
+        mockMvc.perform(post("/api/v1/job-postings").with(auth(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companyId\":\"" + ownerCompanyId + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.companyId").value(ownerCompanyId.toString()))
+                .andExpect(jsonPath("$.title").doesNotExist())
+                .andExpect(jsonPath("$.position").doesNotExist())
+                .andExpect(jsonPath("$.recruitmentDeadlineAt").doesNotExist());
+    }
+
+    @Test
     void rejectsOtherUsersCompany() throws Exception {
         mockMvc.perform(post("/api/v1/job-postings").with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(createBody(otherCompanyId, "Title", "Position",

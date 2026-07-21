@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { dashboardKeys } from '../dashboard/hooks'
 import {
   createRecruitmentStage,
   deleteRecruitmentStage,
@@ -26,9 +27,10 @@ export function useCreateRecruitmentStageMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: createRecruitmentStage,
-    onSuccess: (_, variables) => client.invalidateQueries({
-      queryKey: recruitmentStageKeys.list(variables.applicationId),
-    }),
+    onSuccess: (_, variables) => {
+      client.invalidateQueries({ queryKey: recruitmentStageKeys.list(variables.applicationId) })
+      return client.invalidateQueries({ queryKey: dashboardKeys.all })
+    },
   })
 }
 
@@ -38,7 +40,8 @@ export function useUpdateRecruitmentStageMutation() {
     mutationFn: updateRecruitmentStage,
     onSuccess: (stage) => {
       client.setQueryData(recruitmentStageKeys.detail(stage.applicationId, stage.id), stage)
-      return client.invalidateQueries({ queryKey: recruitmentStageKeys.list(stage.applicationId) })
+      client.invalidateQueries({ queryKey: recruitmentStageKeys.list(stage.applicationId) })
+      return client.invalidateQueries({ queryKey: dashboardKeys.all })
     },
   })
 }
@@ -49,7 +52,8 @@ export function useDeleteRecruitmentStageMutation() {
     mutationFn: deleteRecruitmentStage,
     onSuccess: (_, variables) => {
       client.removeQueries({ queryKey: recruitmentStageKeys.detail(variables.applicationId, variables.stageId) })
-      return client.invalidateQueries({ queryKey: recruitmentStageKeys.list(variables.applicationId) })
+      client.invalidateQueries({ queryKey: recruitmentStageKeys.list(variables.applicationId) })
+      return client.invalidateQueries({ queryKey: dashboardKeys.all })
     },
   })
 }

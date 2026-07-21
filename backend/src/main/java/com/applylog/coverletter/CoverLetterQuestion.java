@@ -39,7 +39,7 @@ public class CoverLetterQuestion {
     private Application application;
 
     @Lob
-    @Column(nullable = false, columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "LONGTEXT")
     private String content;
 
     @Column(name = "question_sequence", nullable = false)

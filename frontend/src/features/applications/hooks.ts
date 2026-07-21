@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { dashboardKeys } from '../dashboard/hooks'
 import { createApplication, deleteApplication, getApplication, listApplications, updateApplication } from './api'
 import type { ApplicationListParams } from './types'
 
@@ -19,7 +20,10 @@ export function useApplicationQuery(id: string) {
 
 export function useCreateApplicationMutation() {
   const client = useQueryClient()
-  return useMutation({ mutationFn: createApplication, onSuccess: () => client.invalidateQueries({ queryKey: applicationKeys.lists() }) })
+  return useMutation({ mutationFn: createApplication, onSuccess: () => {
+    client.invalidateQueries({ queryKey: applicationKeys.lists() })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
+  } })
 }
 
 export function useUpdateApplicationMutation() {
@@ -27,6 +31,7 @@ export function useUpdateApplicationMutation() {
   return useMutation({ mutationFn: updateApplication, onSuccess: (application) => {
     client.setQueryData(applicationKeys.detail(application.id), application)
     client.invalidateQueries({ queryKey: applicationKeys.lists() })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
   } })
 }
 
@@ -35,5 +40,6 @@ export function useDeleteApplicationMutation() {
   return useMutation({ mutationFn: deleteApplication, onSuccess: (_, id) => {
     client.removeQueries({ queryKey: applicationKeys.detail(id) })
     client.invalidateQueries({ queryKey: applicationKeys.lists() })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
   } })
 }

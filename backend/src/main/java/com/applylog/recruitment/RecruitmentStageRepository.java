@@ -1,10 +1,15 @@
 package com.applylog.recruitment;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.applylog.dashboard.dto.UpcomingStageResponse;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface RecruitmentStageRepository extends JpaRepository<RecruitmentStage, UUID> {
     List<RecruitmentStage> findAllByApplicationIdOrderBySequenceAsc(UUID applicationId);
@@ -12,4 +17,22 @@ public interface RecruitmentStageRepository extends JpaRepository<RecruitmentSta
             UUID id, UUID applicationId, UUID userId);
     boolean existsByApplicationIdAndSequence(UUID applicationId, int sequence);
     boolean existsByApplicationIdAndSequenceAndIdNot(UUID applicationId, int sequence, UUID id);
+
+    @Query("""
+            select new com.applylog.dashboard.dto.UpcomingStageResponse(
+                rs.id, a.id, rs.name, rs.status, rs.scheduledAt,
+                c.name, jp.title, jp.position)
+            from RecruitmentStage rs
+            join rs.application a
+            join a.jobPosting jp
+            join jp.company c
+            where a.user.id = :userId
+              and rs.scheduledAt is not null
+              and rs.scheduledAt > :now
+              and rs.status not in (com.applylog.recruitment.StageStatus.FAILED,
+                                    com.applylog.recruitment.StageStatus.SKIPPED)
+            order by rs.scheduledAt asc, rs.id asc
+            """)
+    List<UpcomingStageResponse> findUpcomingStagesForDashboard(
+            @Param("userId") UUID userId, @Param("now") Instant now, Pageable pageable);
 }

@@ -11,7 +11,8 @@ import com.applylog.application.EmploymentType;
 public record ApplicationDetail(
         UUID id,
         ApplicationJobPostingSummary jobPosting,
-        int applicationYear,
+        String temporaryTitle,
+        Integer applicationYear,
         ApplicationHalf half,
         EmploymentType employmentType,
         Instant appliedAt,
@@ -22,7 +23,8 @@ public record ApplicationDetail(
 ) {
     public static ApplicationDetail from(Application application) {
         return new ApplicationDetail(
-                application.getId(), ApplicationJobPostingSummary.from(application.getJobPosting()),
+                application.getId(), application.getJobPosting() == null ? null : ApplicationJobPostingSummary.from(application.getJobPosting()),
+                application.getTemporaryTitle(),
                 application.getApplicationYear(), application.getHalf(), application.getEmploymentType(),
                 application.getAppliedAt(), application.getStatus(), application.getMemo(),
                 application.getCreatedAt(), application.getUpdatedAt()

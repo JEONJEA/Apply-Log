@@ -48,8 +48,8 @@ export function CompanyDetailPage() {
       {postings.isError && <p role="alert">{getApiError(postings.error)?.message ?? '채용공고를 불러오지 못했습니다.'}</p>}
       {postings.data?.content.length === 0 && <p className="empty-state">등록된 채용공고가 없습니다.</p>}
       <div className="card-list">{postings.data?.content.map((posting) => <article className="item-card" key={posting.id}>
-        <h3><Link to={`/job-postings/${posting.id}`}>{posting.title}</Link></h3><p>{posting.position}</p>
-        <p>마감 {new Date(posting.recruitmentDeadlineAt).toLocaleString('ko-KR')}</p>
+        <h3><Link to={`/job-postings/${posting.id}`}>{posting.title || '공고명 미입력'}</Link></h3><p>{posting.position || '직무 미입력'}</p>
+        <p>마감 {posting.recruitmentDeadlineAt ? new Date(posting.recruitmentDeadlineAt).toLocaleString('ko-KR') : '미입력'}</p>
       </article>)}</div>
     </div>
   </section>

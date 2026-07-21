@@ -43,9 +43,12 @@ public class Application {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "job_posting_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "job_posting_id")
     private JobPosting jobPosting;
+
+    @Column(name = "temporary_title", length = 255)
+    private String temporaryTitle;
 
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RecruitmentStage> recruitmentStages = new ArrayList<>();
@@ -53,22 +56,22 @@ public class Application {
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CoverLetterQuestion> coverLetterQuestions = new ArrayList<>();
 
-    @Column(name = "application_year", nullable = false)
-    private int applicationYear;
+    @Column(name = "application_year")
+    private Integer applicationYear;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private ApplicationHalf half;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "employment_type", nullable = false, length = 20)
+    @Column(name = "employment_type", length = 20)
     private EmploymentType employmentType;
 
     @Column(name = "applied_at")
     private Instant appliedAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private ApplicationStatus status;
 
     @Lob
@@ -84,10 +87,11 @@ public class Application {
     protected Application() {
     }
 
-    private Application(User user, JobPosting jobPosting, int applicationYear, ApplicationHalf half,
+    private Application(User user, JobPosting jobPosting, String temporaryTitle, Integer applicationYear, ApplicationHalf half,
                         EmploymentType employmentType, Instant appliedAt, ApplicationStatus status, String memo) {
         this.user = user;
         this.jobPosting = jobPosting;
+        this.temporaryTitle = temporaryTitle;
         this.applicationYear = applicationYear;
         this.half = half;
         this.employmentType = employmentType;
@@ -96,13 +100,19 @@ public class Application {
         this.memo = memo;
     }
 
-    public static Application create(User user, JobPosting jobPosting, int applicationYear, ApplicationHalf half,
+    public static Application create(User user, JobPosting jobPosting, String temporaryTitle, Integer applicationYear, ApplicationHalf half,
                                      EmploymentType employmentType, Instant appliedAt,
                                      ApplicationStatus status, String memo) {
-        return new Application(user, jobPosting, applicationYear, half, employmentType, appliedAt, status, memo);
+        return new Application(user, jobPosting, temporaryTitle, applicationYear, half, employmentType, appliedAt, status, memo);
     }
 
-    public void updateApplicationYear(int value) { applicationYear = value; }
+    public static Application create(User user, JobPosting jobPosting, Integer applicationYear, ApplicationHalf half,
+                                     EmploymentType employmentType, Instant appliedAt,
+                                     ApplicationStatus status, String memo) {
+        return create(user, jobPosting, null, applicationYear, half, employmentType, appliedAt, status, memo);
+    }
+
+    public void updateApplicationYear(Integer value) { applicationYear = value; }
     public void updateHalf(ApplicationHalf value) { half = value; }
     public void updateEmploymentType(EmploymentType value) { employmentType = value; }
     public void updateAppliedAt(Instant value) { appliedAt = value; }
@@ -124,7 +134,8 @@ public class Application {
     public UUID getId() { return id; }
     public User getUser() { return user; }
     public JobPosting getJobPosting() { return jobPosting; }
-    public int getApplicationYear() { return applicationYear; }
+    public String getTemporaryTitle() { return temporaryTitle; }
+    public Integer getApplicationYear() { return applicationYear; }
     public ApplicationHalf getHalf() { return half; }
     public EmploymentType getEmploymentType() { return employmentType; }
     public Instant getAppliedAt() { return appliedAt; }

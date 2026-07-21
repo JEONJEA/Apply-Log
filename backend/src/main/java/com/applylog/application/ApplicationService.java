@@ -51,14 +51,13 @@ public class ApplicationService {
     public ApplicationDetail create(UUID userId, ApplicationCreateRequest request) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("사용자를 찾을 수 없습니다."));
-        JobPosting posting = findOwnedPosting(userId, request.jobPostingId());
-        validateYear(request.applicationYear(), "applicationYear");
-        require(request.half(), "half", "반기는 필수입니다.");
-        require(request.employmentType(), "employmentType", "고용 형태는 필수입니다.");
-        require(request.status(), "status", "지원 상태는 필수입니다.");
+        JobPosting posting = request.jobPostingId() == null ? null : findOwnedPosting(userId, request.jobPostingId());
+        String temporaryTitle = normalizeTemporaryTitle(request.temporaryTitle());
+        if (posting == null && temporaryTitle == null) throw invalid("temporaryTitle", "기업명 또는 임시 기록 제목이 필요합니다.");
+        if (request.applicationYear() != null) validateYear(request.applicationYear(), "applicationYear");
 
         Application application = Application.create(
-                user, posting, request.applicationYear(), request.half(), request.employmentType(),
+                user, posting, temporaryTitle, request.applicationYear(), request.half(), request.employmentType(),
                 toInstant(request.appliedAt()), request.status(), request.memo()
         );
         return ApplicationDetail.from(applicationRepository.save(application));
@@ -107,22 +106,20 @@ public class ApplicationService {
         }
         Application application = findOwned(userId, applicationId);
         if (request.hasApplicationYear()) {
-            validateYear(request.applicationYear(), "applicationYear");
+            if (request.applicationYear() != null) validateYear(request.applicationYear(), "applicationYear");
             application.updateApplicationYear(request.applicationYear());
         }
         if (request.hasHalf()) {
-            application.updateHalf(require(request.half(), "half", "반기는 필수입니다."));
+            application.updateHalf(request.half());
         }
         if (request.hasEmploymentType()) {
-            application.updateEmploymentType(require(
-                    request.employmentType(), "employmentType", "고용 형태는 필수입니다."
-            ));
+            application.updateEmploymentType(request.employmentType());
         }
         if (request.hasAppliedAt()) {
             application.updateAppliedAt(toInstant(request.appliedAt()));
         }
         if (request.hasStatus()) {
-            application.updateStatus(require(request.status(), "status", "지원 상태는 필수입니다."));
+            application.updateStatus(request.status());
         }
         if (request.hasMemo()) {
             application.updateMemo(request.memo());
@@ -140,7 +137,7 @@ public class ApplicationService {
     private Specification<Application> ownedBy(UUID userId) {
         return (root, query, cb) -> {
             if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-                root.fetch("jobPosting", JoinType.INNER).fetch("company", JoinType.INNER);
+                root.fetch("jobPosting", JoinType.LEFT).fetch("company", JoinType.LEFT);
                 query.distinct(true);
             }
             return cb.equal(root.get("user").get("id"), userId);
@@ -170,19 +167,20 @@ public class ApplicationService {
     }
 
     private JobPosting findOwnedPosting(UUID userId, UUID postingId) {
-        if (postingId == null) throw invalid("jobPostingId", "채용공고는 필수입니다.");
         return jobPostingRepository.findByIdAndUserId(postingId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("채용공고를 찾을 수 없습니다."));
     }
 
-    private void validateYear(Integer year, String field) {
-        if (year == null) throw invalid(field, "지원 연도는 필수입니다.");
-        if (year < 1000 || year > 9999) throw invalid(field, "지원 연도는 4자리여야 합니다.");
+    private String normalizeTemporaryTitle(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > 255) throw invalid("temporaryTitle", "임시 기록 제목은 255자 이하여야 합니다.");
+        return normalized;
     }
 
-    private <T> T require(T value, String field, String reason) {
-        if (value == null) throw invalid(field, reason);
-        return value;
+    private void validateYear(Integer year, String field) {
+        if (year == null) return;
+        if (year < 1000 || year > 9999) throw invalid(field, "지원 연도는 4자리여야 합니다.");
     }
 
     private Instant toInstant(OffsetDateTime value) {

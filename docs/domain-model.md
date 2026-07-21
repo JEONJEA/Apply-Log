@@ -70,16 +70,16 @@ erDiagram
 | id | UUID | O | PK |
 | userId | UUID | O | FK → User, 소유자 |
 | companyId | UUID | O | FK → Company |
-| title | String | O | 공고명 |
-| position | String | O | 지원 직무 |
+| title | String | X | 공고명 |
+| position | String | X | 지원 직무 |
 | recruitmentStartAt | Instant | X | 모집 시작 일시 |
-| recruitmentDeadlineAt | Instant | O | 모집 마감 일시 |
+| recruitmentDeadlineAt | Instant | X | 모집 마감 일시 |
 | sourceUrl | String | X | 원문 URL |
 | originalContent | Text | X | 채용공고 원문, 권한 보호 대상 |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: 시작 일시가 있으면 마감 일시는 시작 일시보다 늦어야 한다. 연결하는 `Company.userId`와 `JobPosting.userId`는 같아야 한다.
+규칙: 시작과 마감 일시가 모두 있으면 시작 일시는 마감 일시보다 늦을 수 없다. 통합 초안 저장을 위해 기업만 연결하고 공고 세부 필드를 비운 레코드를 허용한다. 연결하는 `Company.userId`와 `JobPosting.userId`는 같아야 한다.
 
 ### 3.4 JobPostingAttachment
 
@@ -88,7 +88,8 @@ erDiagram
 | 필드 | 타입 예시 | 필수 | 제약/설명 |
 |---|---|---:|---|
 | id | UUID | O | PK |
-| jobPostingId | UUID | O | FK → JobPosting |
+| jobPostingId | UUID | X | FK → JobPosting, 기업·공고 미정 시 null |
+| temporaryTitle | String | X | 공고 미정 임시 기록 제목, 최대 255자 |
 | attachmentType | JobPostingAttachmentType | O | 채용공고 첨부 유형 |
 | originalFileName | String | O | 표시용으로 정규화한 원본명 |
 | storageKey | String | O | 서버 생성 키, 유일, 외부 응답 노출 금지 |
@@ -109,16 +110,16 @@ erDiagram
 | id | UUID | O | PK |
 | userId | UUID | O | FK → User, 소유자 |
 | jobPostingId | UUID | O | FK → JobPosting |
-| applicationYear | Integer | O | 사용자가 지정하는 채용 시즌 연도, 4자리 |
-| half | ApplicationHalf | O | 사용자가 지정하는 시즌 반기 |
+| applicationYear | Integer | X | 사용자가 지정하는 채용 시즌 연도, 입력 시 4자리 |
+| half | ApplicationHalf | X | 사용자가 지정하는 시즌 반기 |
 | appliedAt | Instant | X | 실제 지원 일시, 모든 지원 상태에서 선택 입력 |
-| employmentType | EmploymentType | O | 고용 형태 |
-| status | ApplicationStatus | O | 지원 상태 |
+| employmentType | EmploymentType | X | 고용 형태 |
+| status | ApplicationStatus | X | 지원 상태 |
 | memo | Text | X | 사용자 메모 |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는 사용자 지정 채용 시즌 분류다. 실제 지원 시각은 `appliedAt`으로 별도 관리하며 지원 상태와 관계없이 `null`일 수 있다. 연결하는 `JobPosting.userId`와 `Application.userId`는 같아야 한다. 같은 채용공고에 대한 복수 지원은 허용한다.
+규칙: `jobPostingId`와 `temporaryTitle` 중 하나는 필요하다. 지원 정보 필드는 모두 선택 입력이며 입력하지 않은 값을 임의 기본값으로 대체하지 않는다. `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는다. 공고가 연결되면 `JobPosting.userId`와 `Application.userId`는 같아야 한다.
 
 ### 3.6 RecruitmentStage
 
@@ -169,7 +170,7 @@ erDiagram
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-관계: `CoverLetterQuestion`과 선택적 1:1이며 한 문항당 현재 답변 하나만 유지한다. 답변 길이는 연결된 문항의 `characterLimit`와 공통 20,000자 제한을 초과할 수 없다. `DRAFT`이면 `submittedAt`은 `null`이고, `DRAFT`에서 `SUBMITTED`로 바뀔 때 서버가 현재 시각을 기록한다. `SUBMITTED` 상태에서 내용만 수정하면 기존 `submittedAt`을 유지하며, 다시 `DRAFT`로 바꾸면 `submittedAt`을 `null`로 초기화한다. 이후 다시 `SUBMITTED`로 바꾸면 새 시각을 기록한다. 버전 이력은 MVP 범위가 아니며 추후 확장 기능이다.
+관계: `CoverLetterQuestion`과 선택적 1:1이며 한 문항당 현재 답변 하나만 유지한다. 답변은 공통 20,000자 제한만 강제하고 연결된 문항의 `characterLimit`는 초과 가능한 권장값으로 사용한다. `DRAFT`이면 `submittedAt`은 `null`이고, `DRAFT`에서 `SUBMITTED`로 바뀔 때 서버가 현재 시각을 기록한다. `SUBMITTED` 상태에서 내용만 수정하면 기존 `submittedAt`을 유지하며, 다시 `DRAFT`로 바꾸면 `submittedAt`을 `null`로 초기화한다. 이후 다시 `SUBMITTED`로 바꾸면 새 시각을 기록한다. 버전 이력은 MVP 범위가 아니며 추후 확장 기능이다.
 
 글자 수는 Java `String.codePointCount(0, content.length())`로 계산하고 API의 `characterCount`로 반환한다. 프론트엔드는 동등한 `Array.from(content).length`를 사용한다. 공백과 줄바꿈도 글자 수에 포함한다.
 
@@ -234,5 +235,10 @@ erDiagram
 - 지원 상세는 기본 지원 정보와 채용공고 요약을 반환하고 전형, 자기소개서, 제출 파일은 하위 API에서 별도로 조회한다.
 - 대시보드 통계는 별도 Entity가 아니라 사용자 범위 `Application` 집계 결과다.
 - 마감 임박 공고는 `JobPosting.recruitmentDeadlineAt`, 예정 전형은 `RecruitmentStage.scheduledAt`을 기준으로 한 읽기 전용 조회 모델이다.
+- 대시보드 상태 집계는 모든 상태의 0건을 보완하고 `APPLIED`와 `IN_PROGRESS`를 진행 중 합계로 계산한다.
+- 마감 공고, 예정 전형과 최근 지원은 각각 최대 5개이며 공고의 지원 존재 여부는 같은 집계 조회에서 계산한다.
+- 현재 시각 경계는 주입된 UTC `Clock`을 사용해 테스트할 수 있고 조회 모델은 도메인 상태를 변경하지 않는다.
 - `Application.status`와 `RecruitmentStage.status`는 화면에서도 별도 입력과 표시를 사용하며 조회 모델에서 자동으로 합성하거나 동기화하지 않는다.
 - 채용공고 보관 파일은 `JobPostingAttachment`, 기업 제출 문서는 `SubmissionFile` 응답 모델로 구분하고 내부 `storageKey`는 어느 화면에도 노출하지 않는다.
+- 통합 지원 화면은 새로운 Aggregate가 아니라 기존 `Company` → `JobPosting` → `Application` 생성 후 하위 자원을 추가하는 UI 조정 계층이다.
+- `JobPostingAttachment` 이미지·PDF 미리보기는 다운로드와 동일한 소유권 경계를 사용하며 저장 경로를 노출하지 않는다.

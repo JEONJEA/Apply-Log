@@ -84,6 +84,18 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    void createsTemporaryApplicationWithoutCompanyOrPosting() throws Exception {
+        mockMvc.perform(post("/api/v1/applications").with(auth(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"temporaryTitle\":\"  기업 미정 전형 기록  \"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.temporaryTitle").value("기업 미정 전형 기록"))
+                .andExpect(jsonPath("$.jobPosting").doesNotExist())
+                .andExpect(jsonPath("$.applicationYear").doesNotExist())
+                .andExpect(jsonPath("$.status").doesNotExist());
+    }
+
+    @Test
     void allowsMultipleApplicationsForSamePostingAndOptionalAppliedAt() throws Exception {
         createApplication(owner, firstPostingId, 2026, "FIRST_HALF", "FULL_TIME", "PLANNED", null, null);
         createApplication(owner, firstPostingId, 2026, "SECOND_HALF", "INTERN", "APPLIED", null, null);
@@ -112,7 +124,11 @@ class ApplicationIntegrationTest {
         mockMvc.perform(post("/api/v1/applications").with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"jobPostingId\":\"" + firstPostingId + "\",\"applicationYear\":2026}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.applicationYear").value(2026))
+                .andExpect(jsonPath("$.half").doesNotExist())
+                .andExpect(jsonPath("$.employmentType").doesNotExist())
+                .andExpect(jsonPath("$.status").doesNotExist());
 
         mockMvc.perform(post("/api/v1/applications").with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON)

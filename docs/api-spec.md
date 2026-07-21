@@ -208,7 +208,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`companyId`, `title`, `position`, `recruitmentDeadlineAt`은 필수다. `recruitmentStartAt`, `sourceUrl`, `originalContent`는 `null` 가능이다. 시작 일시가 있으면 마감보다 빨라야 한다. 수정은 포함한 필드만 변경한다.
+`companyId`만 필수다. `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `originalContent`는 `null` 가능이다. 시작과 마감이 모두 있으면 시작 일시는 마감보다 빨라야 한다. 수정은 포함한 필드만 변경하며 명시적인 `null`로 선택 필드를 지울 수 있다.
 
 상세 성공:
 
@@ -228,7 +228,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 시작 일시, URL, 원문은 `null` 가능이다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있으며 연결 첨부파일의 실제 파일과 메타데이터도 함께 삭제한다.
+`JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 기업 연결 외 공고 세부 필드는 모두 `null` 가능하다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있으며 연결 첨부파일의 실제 파일과 메타데이터도 함께 삭제한다.
 
 ## 7. 채용공고 첨부파일 API
 
@@ -238,6 +238,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 | `GET /job-postings/{jobPostingId}/attachments` | O | `jobPostingId: UUID` | 없음 | 없음 | `200 AttachmentResponse[]` | 401, 404 |
 | `GET /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | 없음 | `200 AttachmentResponse` | 401, 404 |
 | `GET /job-postings/{jobPostingId}/attachments/{attachmentId}/download` | O | 두 UUID | 없음 | 없음 | `200 binary` | 401, 404 |
+| `GET /job-postings/{jobPostingId}/attachments/{attachmentId}/preview` | O | 두 UUID | 없음 | 없음 | `200 binary` | 400, 401, 404, 500 |
 | `PATCH /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | `AttachmentUpdateRequest` | `200 AttachmentResponse` | 400, 401, 404 |
 | `DELETE /job-postings/{jobPostingId}/attachments/{attachmentId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404 |
 
@@ -260,7 +261,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다.
+`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다. 미리보기는 PNG, JPEG, WEBP, PDF, TXT만 허용하고 같은 소유권 검증 후 원본 `Content-Type`, `Content-Length`, `Content-Disposition: inline`을 반환한다. 미지원 MIME은 `400`, 실제 파일 누락은 공통 저장소 오류로 처리한다.
 
 ## 8. 지원 기록 API
 
@@ -288,7 +289,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`jobPostingId`, `applicationYear`, `half`, `employmentType`, `status`는 필수다. `appliedAt`과 `memo`는 `null` 가능이며 `appliedAt`은 모든 상태에서 선택 입력이다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다. 같은 채용공고에 여러 지원 기록을 생성할 수 있다.
+`jobPostingId`와 최대 255자의 `temporaryTitle` 중 하나가 필요하다. 기업·공고가 아직 정해지지 않은 기록은 `jobPostingId: null`과 실제 사용자 입력 `temporaryTitle`로 생성한다. `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`는 모두 `null` 가능하다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다. 기업은 있지만 공고 세부 내용이 없으면 임의의 공고명·직무·날짜를 채우지 않은 채용공고에 연결할 수 있다.
 
 목록 항목 성공:
 
@@ -361,7 +362,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`content`, `sequence`는 필수다. `content`는 앞뒤 공백을 제거해 저장하며 비어 있을 수 없고 최대 5,000 Unicode 코드 포인트다. `sequence`는 1 이상이며, `characterLimit`는 `null` 또는 1 이상 20,000 이하다. 같은 지원 기록의 순서 중복은 `409 RESOURCE_CONFLICT`와 `같은 지원 기록에 동일한 자기소개서 문항 순서를 사용할 수 없습니다.`로 응답한다. 문항 삭제 후 남은 순서를 자동 재정렬하지 않는다.
+`sequence`는 필수이며 1 이상이다. `content`는 답변만 먼저 기록할 수 있도록 `null` 가능하고, 입력된 경우 앞뒤 공백을 제거하며 최대 5,000 Unicode 코드 포인트다. `characterLimit`는 `null` 또는 1 이상 20,000 이하다. 같은 지원 기록의 순서 중복은 `409 RESOURCE_CONFLICT`와 `같은 지원 기록에 동일한 자기소개서 문항 순서를 사용할 수 없습니다.`로 응답한다. 문항 삭제 후 남은 순서를 자동 재정렬하지 않는다.
 
 답변 저장 요청:
 
@@ -369,7 +370,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 { "content": "답변 내용", "status": "DRAFT" }
 ```
 
-`content`, `status`는 필수다. 빈 문자열은 거부하되 답변의 앞뒤 공백과 줄바꿈은 제거하지 않는다. 답변은 최대 20,000 Unicode 코드 포인트이고 문항의 `characterLimit`도 초과할 수 없다. `submittedAt`은 요청받지 않고 서버가 관리한다. `PUT`은 문항당 현재 답변 하나를 생성하거나 전체 교체하는 upsert이며 버전을 추가하지 않는다.
+`content`, `status`는 필수다. 빈 문자열은 거부하되 답변의 앞뒤 공백과 줄바꿈은 제거하지 않는다. 답변은 최대 20,000 Unicode 코드 포인트다. 문항의 `characterLimit`는 권장값이므로 초과 답변도 저장할 수 있다. `submittedAt`은 요청받지 않고 서버가 관리한다. `PUT`은 문항당 현재 답변 하나를 생성하거나 전체 교체하는 upsert이며 버전을 추가하지 않는다.
 
 문항과 현재 답변 성공:
 
@@ -436,68 +437,71 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
-| `GET /dashboard/summary` | O | 없음 | `year?`, `half?` | 없음 | `200 DashboardSummary` | 400, 401 |
-| `GET /dashboard/deadlines` | O | 없음 | `from?`, `to?`, `limit?` | 없음 | `200 DeadlineItem[]` | 400, 401 |
-| `GET /dashboard/upcoming-stages` | O | 없음 | `from?`, `to?`, `limit?` | 없음 | `200 UpcomingStageItem[]` | 400, 401 |
+| `GET /dashboard` | O | 없음 | 없음 | 없음 | `200 DashboardResponse` | 401 |
 
-`year`는 4자리, `half`는 `ApplicationHalf`다. `from`, `to`는 ISO 8601 일시이며 `limit`은 양수다. 생략 시 사용할 임박·예정 기간과 최대 항목 수는 구현 전 확정한다.
+현재 로그인 사용자의 전체 지원 요약, 상태별 개수, 마감 임박 공고, 예정 전형과 최근 지원을 한 번에 반환한다. 세 목록은 각각 최대 5개다.
 
-통계 성공:
+성공 응답:
 
 ```json
 {
-  "filter": { "year": 2026, "half": "SECOND_HALF" },
-  "totalApplications": 12,
-  "plannedApplications": 1,
-  "activeApplications": 7,
-  "passedApplications": 1,
-  "failedApplications": 2,
-  "byStatus": {
-    "PLANNED": 1,
-    "APPLIED": 3,
-    "IN_PROGRESS": 4,
-    "PASSED": 1,
-    "FAILED": 2,
-    "WITHDRAWN": 1
+  "summary": {
+    "totalApplications": 15,
+    "plannedApplications": 3,
+    "activeApplications": 5,
+    "passedApplications": 2,
+    "failedApplications": 4,
+    "withdrawnApplications": 1
   },
-  "byPeriod": [
-    { "year": 2026, "half": "SECOND_HALF", "count": 12 }
-  ]
+  "applicationStatusCounts": [
+    { "status": "PLANNED", "count": 3 },
+    { "status": "APPLIED", "count": 2 },
+    { "status": "IN_PROGRESS", "count": 3 },
+    { "status": "PASSED", "count": 2 },
+    { "status": "FAILED", "count": 4 },
+    { "status": "WITHDRAWN", "count": 1 }
+  ],
+  "upcomingDeadlines": [{
+    "jobPostingId": "7dc6cff7-b93e-4666-a58c-90a36d1dc462",
+    "companyId": "0d68f4ea-5ee0-40af-b755-d940c42849b1",
+    "companyName": "Apply Corp",
+    "title": "2026 백엔드 개발자 채용",
+    "position": "Backend Engineer",
+    "deadline": "2026-07-31T09:00:00Z",
+    "applicationExists": true
+  }],
+  "upcomingStages": [{
+    "stageId": "931df180-772a-44c6-b4bd-ef82ee0a82d3",
+    "applicationId": "d82efb88-3b3a-4757-873b-423e893d40b8",
+    "stageName": "1차 면접",
+    "stageStatus": "PENDING",
+    "scheduledAt": "2026-08-10T01:00:00Z",
+    "companyName": "Apply Corp",
+    "jobPostingTitle": "2026 백엔드 개발자 채용",
+    "position": "Backend Engineer"
+  }],
+  "recentApplications": [{
+    "applicationId": "d82efb88-3b3a-4757-873b-423e893d40b8",
+    "companyName": "Apply Corp",
+    "jobPostingTitle": "2026 백엔드 개발자 채용",
+    "position": "Backend Engineer",
+    "applicationYear": 2026,
+    "half": "SECOND_HALF",
+    "employmentType": "FULL_TIME",
+    "status": "IN_PROGRESS",
+    "appliedAt": "2026-07-15T05:30:00Z",
+    "updatedAt": "2026-07-21T00:00:00Z"
+  }]
 }
 ```
 
-필터의 `year`, `half`는 각각 생략 시 `null`이다. `activeApplications`는 `APPLIED`와 `IN_PROGRESS`의 합이다. 기간 집계는 `appliedAt`이 아닌 사용자 지정 시즌을 사용한다. 상태별 0건도 포함한다.
+`activeApplications`는 `APPLIED`와 `IN_PROGRESS`의 합이다. `applicationStatusCounts`는 모든 `ApplicationStatus`를 Enum 순서로 포함하며 데이터가 없는 상태도 `count: 0`이다.
 
-마감 임박 항목:
+`upcomingDeadlines`는 현재 시각보다 마감이 늦은 현재 사용자의 공고를 마감 오름차순으로 최대 5개 반환한다. 같은 공고의 지원 기록이 하나 이상이면 `applicationExists`가 `true`이며 복수 지원이어도 공고는 한 번만 반환한다.
 
-```json
-{
-  "jobPostingId": "7dc6cff7-b93e-4666-a58c-90a36d1dc462",
-  "applicationId": "d82efb88-3b3a-4757-873b-423e893d40b8",
-  "companyName": "Apply Corp",
-  "title": "2026 백엔드 개발자 채용",
-  "position": "Backend Engineer",
-  "recruitmentDeadlineAt": "2026-07-31T09:00:00Z"
-}
-```
+`upcomingStages`는 현재 사용자의 지원에 속하고 `scheduledAt`이 현재 시각보다 늦으며 상태가 `FAILED`, `SKIPPED`가 아닌 단계를 예정 시각 오름차순으로 최대 5개 반환한다. `Application.status`는 변경하지 않는다.
 
-`applicationId`는 아직 지원 기록이 연결되지 않았으면 `null` 가능이다. 마감 일시 오름차순이다.
-
-예정 전형 항목:
-
-```json
-{
-  "applicationId": "d82efb88-3b3a-4757-873b-423e893d40b8",
-  "stageId": "931df180-772a-44c6-b4bd-ef82ee0a82d3",
-  "companyName": "Apply Corp",
-  "jobPostingTitle": "2026 백엔드 개발자 채용",
-  "stageName": "1차 면접",
-  "status": "PENDING",
-  "scheduledAt": "2026-08-10T01:00:00Z"
-}
-```
-
-모든 필드는 필수이며 예정 일시 오름차순이다.
+`recentApplications`는 현재 사용자의 지원을 `updatedAt` 내림차순으로 최대 5개 반환한다. `appliedAt`만 `null` 가능이며 상세 메모·전형·자기소개서·파일은 포함하지 않는다.
 
 ## 13. 프론트엔드 연동 규칙
 
@@ -513,5 +517,4 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 - Spring Boot와 Node.js의 세부 버전
 - 각 목록 API에서 허용할 정렬 필드 전체 목록
-- 대시보드 마감 임박·예정 전형의 기본 조회 기간과 최대 항목 수
 - CORS 허용 Origin과 개발·운영 API Base URL 정책

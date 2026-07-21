@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { companyKeys } from '../companies/hooks'
+import { dashboardKeys } from '../dashboard/hooks'
 import { createJobPosting, deleteJobPosting, getJobPosting, listJobPostings, updateJobPosting } from './api'
 import type { JobPostingListParams } from './types'
 
@@ -17,13 +18,17 @@ export function useJobPostingQuery(id: string) {
 }
 export function useCreateJobPostingMutation() {
   const client = useQueryClient()
-  return useMutation({ mutationFn: createJobPosting, onSuccess: () => client.invalidateQueries({ queryKey: jobPostingKeys.lists() }) })
+  return useMutation({ mutationFn: createJobPosting, onSuccess: () => {
+    client.invalidateQueries({ queryKey: jobPostingKeys.lists() })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
+  } })
 }
 export function useUpdateJobPostingMutation() {
   const client = useQueryClient()
   return useMutation({ mutationFn: updateJobPosting, onSuccess: (posting) => {
     client.setQueryData(jobPostingKeys.detail(posting.id), posting)
     client.invalidateQueries({ queryKey: jobPostingKeys.lists() })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
   } })
 }
 export function useDeleteJobPostingMutation() {
@@ -31,5 +36,6 @@ export function useDeleteJobPostingMutation() {
   return useMutation({ mutationFn: deleteJobPosting, onSuccess: () => {
     client.invalidateQueries({ queryKey: jobPostingKeys.all })
     client.invalidateQueries({ queryKey: companyKeys.all })
+    client.invalidateQueries({ queryKey: dashboardKeys.all })
   } })
 }

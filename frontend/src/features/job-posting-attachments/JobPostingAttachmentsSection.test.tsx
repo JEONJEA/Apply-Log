@@ -4,7 +4,7 @@ import { JobPostingAttachmentsSection } from './components/JobPostingAttachments
 
 const api = vi.hoisted(() => ({
   listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
-  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(),
+  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(), previewJobPostingAttachment: vi.fn(),
 }))
 vi.mock('./api', () => api)
 vi.mock('../../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
@@ -24,6 +24,7 @@ function renderSection() {
 beforeEach(() => {
   vi.clearAllMocks()
   api.listJobPostingAttachments.mockResolvedValue([])
+  api.previewJobPostingAttachment.mockResolvedValue(new Blob(['preview'], { type: 'image/png' }))
   vi.stubGlobal('confirm', vi.fn(() => true))
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:attachment') })
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
@@ -38,7 +39,7 @@ afterEach(() => {
 it('빈 상태를 표시하고 허용된 첨부파일을 업로드한다', async () => {
   api.uploadJobPostingAttachment.mockResolvedValue(attachment)
   renderSection()
-  expect(await screen.findByText('등록된 채용공고 첨부파일이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('등록된 채용공고 자료가 없습니다.')).toBeInTheDocument()
   const selected = new File(['png'], 'posting.png', { type: 'image/png' })
   fireEvent.change(screen.getByLabelText('파일'), { target: { files: [selected] } })
   fireEvent.click(screen.getByRole('button', { name: '파일 업로드' }))

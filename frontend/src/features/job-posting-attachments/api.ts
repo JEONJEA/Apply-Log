@@ -26,3 +26,9 @@ export async function deleteJobPostingAttachment(input: { jobPostingId: string; 
 export function downloadJobPostingAttachment(jobPostingId: string, attachmentId: string) {
   return apiClient.get<Blob>(`/job-postings/${jobPostingId}/attachments/${attachmentId}/download`, { responseType: 'blob', timeout: 60_000 })
 }
+
+export async function previewJobPostingAttachment(jobPostingId: string, attachmentId: string) {
+  return (await apiClient.get<Blob>(`/job-postings/${jobPostingId}/attachments/${attachmentId}/preview`, {
+    responseType: 'blob', timeout: 60_000,
+  })).data
+}

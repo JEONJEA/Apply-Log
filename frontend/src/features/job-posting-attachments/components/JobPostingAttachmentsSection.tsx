@@ -6,6 +6,8 @@ import { downloadJobPostingAttachment } from '../api'
 import { useDeleteJobPostingAttachmentMutation, useJobPostingAttachmentsQuery, useUpdateJobPostingAttachmentMutation, useUploadJobPostingAttachmentMutation } from '../hooks'
 import { attachmentTypeLabel } from '../labels'
 import type { JobPostingAttachmentType } from '../types'
+import { AttachmentPreview } from './AttachmentPreview'
+import { ClipboardImagePasteZone } from './ClipboardImagePasteZone'
 
 const options = Object.entries(attachmentTypeLabel).map(([value, label]) => ({ value, label }))
 
@@ -27,6 +29,9 @@ export function JobPostingAttachmentsSection({ jobPostingId }: { jobPostingId: s
 
   return <section className="panel file-section" aria-labelledby="posting-attachments-title">
     <h2 id="posting-attachments-title">채용공고 첨부파일</h2>
+    <ClipboardImagePasteZone onUpload={async (file) => {
+      await upload.mutateAsync({ jobPostingId, file, attachmentType: 'SCREENSHOT', description: null })
+    }} />
     <FileUploadForm typeLabel="첨부파일 유형" options={options} accept=".pdf,.png,.jpg,.jpeg,.webp,.txt"
       allowedText="PDF, PNG, JPG, JPEG, WEBP, TXT" pending={upload.isPending}
       error={getApiError(upload.error)?.message} onSubmit={async ({ file, type, description }) => {
@@ -35,7 +40,7 @@ export function JobPostingAttachmentsSection({ jobPostingId }: { jobPostingId: s
 
     {files.isPending && <p role="status">채용공고 첨부파일을 불러오는 중입니다.</p>}
     {files.isError && <p role="alert" className="form-error">{getApiError(files.error)?.message ?? '첨부파일을 불러오지 못했습니다.'}</p>}
-    {files.data?.length === 0 && <p className="empty-state">등록된 채용공고 첨부파일이 없습니다.</p>}
+    {files.data?.length === 0 && <p className="empty-state">등록된 채용공고 자료가 없습니다.</p>}
     {update.isError && <p role="alert" className="form-error">{getApiError(update.error)?.message ?? '첨부파일 정보 수정에 실패했습니다.'}</p>}
     {actionError && <p role="alert" className="form-error">{actionError}</p>}
     {!!files.data?.length && <ul className="file-list">{files.data.map((file) => <li className="file-card" key={file.id}>
@@ -43,7 +48,8 @@ export function JobPostingAttachmentsSection({ jobPostingId }: { jobPostingId: s
         pending={update.isPending} onCancel={() => setEditingId(null)} onSave={async (attachmentType, description) => {
           await update.mutateAsync({ jobPostingId, attachmentId: file.id, update: { attachmentType, description: description.trim() || null } })
           setEditingId(null)
-        }} /> : <>
+      }} /> : <>
+        <AttachmentPreview jobPostingId={jobPostingId} file={file} />
         <div className="file-card-heading"><div><strong>{file.originalFileName}</strong><span className="status-badge">{attachmentTypeLabel[file.attachmentType]}</span></div>
           <div className="button-row"><button type="button" disabled={downloadId === file.id} onClick={() => download(file.id, file.originalFileName)}>{downloadId === file.id ? '다운로드 중…' : '다운로드'}</button>
             <button type="button" className="secondary" onClick={() => setEditingId(file.id)}>정보 수정</button>

@@ -96,9 +96,9 @@ class CoverLetterIntegrationTest {
     @Test
     void validatesQuestionByUnicodeCodePointsSequenceAndLimit() throws Exception {
         mockMvc.perform(post(questions(firstApplicationId)).with(auth(owner))
-                        .contentType(MediaType.APPLICATION_JSON).content(questionBody("   ", 1, null)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("content"));
+                        .contentType(MediaType.APPLICATION_JSON).content(questionBody("   ", 2, null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").doesNotExist());
         mockMvc.perform(post(questions(firstApplicationId)).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(questionBody("문항", 0, null)))
                 .andExpect(status().isBadRequest())
@@ -185,7 +185,7 @@ class CoverLetterIntegrationTest {
     }
 
     @Test
-    void validatesAnswerContentStatusAndQuestionSpecificLimit() throws Exception {
+    void validatesAnswerContentStatusAndTreatsQuestionLimitAsGuidance() throws Exception {
         UUID limited = createQuestion(owner, firstApplicationId, "제한 문항", 1, 3);
         mockMvc.perform(put(answer(firstApplicationId, limited)).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(answerBody("", "DRAFT")))
@@ -193,8 +193,8 @@ class CoverLetterIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("content"));
         mockMvc.perform(put(answer(firstApplicationId, limited)).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(answerBody("😀😀😀😀", "DRAFT")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].reason").value("답변은 최대 3자까지 작성할 수 있습니다."));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.characterCount").value(4));
         mockMvc.perform(put(answer(firstApplicationId, limited)).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"답변\"}"))
                 .andExpect(status().isBadRequest())
@@ -234,14 +234,13 @@ class CoverLetterIntegrationTest {
     }
 
     @Test
-    void rejectsQuestionLimitReductionBelowCurrentAnswerLength() throws Exception {
+    void allowsQuestionLimitReductionBelowCurrentAnswerLength() throws Exception {
         UUID questionId = createQuestion(owner, firstApplicationId, "문항", 1, 10);
         upsertAnswer(owner, firstApplicationId, questionId, "12345", "DRAFT");
         mockMvc.perform(patch(question(firstApplicationId, questionId)).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"characterLimit\":4}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("characterLimit"))
-                .andExpect(jsonPath("$.fieldErrors[0].reason").value("답변은 최대 4자까지 작성할 수 있습니다."));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.characterLimit").value(4));
     }
 
     @Test

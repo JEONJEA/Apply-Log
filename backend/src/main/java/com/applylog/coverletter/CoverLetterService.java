@@ -78,7 +78,6 @@ public class CoverLetterService {
         }
         if (request.hasCharacterLimit()) {
             Integer characterLimit = validateCharacterLimit(request.characterLimit());
-            validateExistingAnswerFits(question, characterLimit);
             question.updateCharacterLimit(characterLimit);
         }
         questionRepository.flush();
@@ -96,7 +95,7 @@ public class CoverLetterService {
                                                   CoverLetterAnswerUpsertRequest request) {
         findOwnedForUpdate(userId, applicationId);
         CoverLetterQuestion question = findNestedOwned(userId, applicationId, questionId);
-        String content = validateAnswerContent(request.content(), question.getCharacterLimit());
+        String content = validateAnswerContent(request.content());
         AnswerStatus status = requireStatus(request.status());
 
         CoverLetterAnswer answer = question.getAnswer();
@@ -137,9 +136,7 @@ public class CoverLetterService {
     }
 
     private String validateQuestionContent(String value) {
-        if (value == null || value.trim().isEmpty()) {
-            throw invalid("content", "자기소개서 문항은 필수입니다.");
-        }
+        if (value == null || value.trim().isEmpty()) return null;
         String trimmed = value.trim();
         if (codePointCount(trimmed) > QUESTION_MAX_LENGTH) {
             throw invalid("content", "자기소개서 문항은 최대 5,000자까지 작성할 수 있습니다.");
@@ -160,22 +157,14 @@ public class CoverLetterService {
         return value;
     }
 
-    private String validateAnswerContent(String value, Integer questionLimit) {
+    private String validateAnswerContent(String value) {
         if (value == null || value.isEmpty()) {
             throw invalid("content", "자기소개서 답변은 필수입니다.");
         }
-        int effectiveLimit = questionLimit == null ? ANSWER_MAX_LENGTH : questionLimit;
-        if (codePointCount(value) > effectiveLimit) {
-            throw invalid("content", answerLimitMessage(effectiveLimit));
+        if (codePointCount(value) > ANSWER_MAX_LENGTH) {
+            throw invalid("content", answerLimitMessage(ANSWER_MAX_LENGTH));
         }
         return value;
-    }
-
-    private void validateExistingAnswerFits(CoverLetterQuestion question, Integer characterLimit) {
-        if (characterLimit == null || question.getAnswer() == null) return;
-        if (codePointCount(question.getAnswer().getContent()) > characterLimit) {
-            throw invalid("characterLimit", answerLimitMessage(characterLimit));
-        }
     }
 
     private AnswerStatus requireStatus(AnswerStatus value) {

@@ -67,6 +67,18 @@ public class JobPostingAttachmentController {
                 .body(file.resource());
     }
 
+    @GetMapping("/{attachmentId}/preview")
+    public ResponseEntity<?> preview(@AuthenticationPrincipal UserPrincipal principal,
+                                     @PathVariable UUID jobPostingId, @PathVariable UUID attachmentId) {
+        FileDownload file = service.preview(principal.userId(), jobPostingId, attachmentId);
+        ContentDisposition disposition = ContentDisposition.inline()
+                .filename(file.originalFileName(), StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.contentType()))
+                .contentLength(file.size())
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(file.resource());
+    }
+
     @PatchMapping("/{attachmentId}")
     public JobPostingAttachmentResponse update(@AuthenticationPrincipal UserPrincipal principal,
                                                @PathVariable UUID jobPostingId, @PathVariable UUID attachmentId,

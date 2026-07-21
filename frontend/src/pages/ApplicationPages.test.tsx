@@ -9,8 +9,10 @@ const applicationApi = vi.hoisted(() => ({
   listApplications: vi.fn(), getApplication: vi.fn(), createApplication: vi.fn(),
   updateApplication: vi.fn(), deleteApplication: vi.fn(),
 }))
-const companyApi = vi.hoisted(() => ({ listCompanies: vi.fn() }))
-const postingApi = vi.hoisted(() => ({ listJobPostings: vi.fn() }))
+const companyApi = vi.hoisted(() => ({ listCompanies: vi.fn(), createCompany: vi.fn() }))
+const postingApi = vi.hoisted(() => ({
+  listJobPostings: vi.fn(), getJobPosting: vi.fn(), createJobPosting: vi.fn(), updateJobPosting: vi.fn(),
+}))
 const stageApi = vi.hoisted(() => ({
   listRecruitmentStages: vi.fn(), getRecruitmentStage: vi.fn(), createRecruitmentStage: vi.fn(),
   updateRecruitmentStage: vi.fn(), deleteRecruitmentStage: vi.fn(),
@@ -23,6 +25,10 @@ const submissionFileApi = vi.hoisted(() => ({
   listSubmissionFiles: vi.fn(), uploadSubmissionFile: vi.fn(), updateSubmissionFile: vi.fn(),
   deleteSubmissionFile: vi.fn(), downloadSubmissionFile: vi.fn(),
 }))
+const attachmentApi = vi.hoisted(() => ({
+  listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
+  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(), previewJobPostingAttachment: vi.fn(),
+}))
 
 vi.mock('../features/applications/api', () => applicationApi)
 vi.mock('../features/companies/api', () => companyApi)
@@ -30,6 +36,7 @@ vi.mock('../features/job-postings/api', () => postingApi)
 vi.mock('../features/recruitment-stages/api', () => stageApi)
 vi.mock('../features/cover-letters/api', () => coverLetterApi)
 vi.mock('../features/submission-files/api', () => submissionFileApi)
+vi.mock('../features/job-posting-attachments/api', () => attachmentApi)
 vi.mock('../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
 
 const company = { id: 'company-1', name: 'Apply Corp', memo: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
@@ -71,9 +78,21 @@ beforeEach(() => {
   companyApi.listCompanies.mockResolvedValue(page([company, secondCompany]))
   postingApi.listJobPostings.mockImplementation(({ companyId }: { companyId?: string }) =>
     Promise.resolve(page(companyId === secondCompany.id ? [secondPosting] : [posting])))
+  postingApi.getJobPosting.mockResolvedValue({ ...posting, originalContent: null })
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([])
   stageApi.listRecruitmentStages.mockResolvedValue([])
   coverLetterApi.listCoverLetterQuestions.mockResolvedValue([])
   submissionFileApi.listSubmissionFiles.mockResolvedValue([])
+  companyApi.createCompany.mockResolvedValue(company)
+  postingApi.createJobPosting.mockResolvedValue({ ...posting, title: null, position: null, recruitmentDeadlineAt: null })
+  applicationApi.createApplication.mockResolvedValue(detail)
+  stageApi.createRecruitmentStage.mockResolvedValue({ id: 'stage-1' })
+  coverLetterApi.createCoverLetterQuestion.mockResolvedValue({ id: 'question-1' })
+  coverLetterApi.upsertCoverLetterAnswer.mockResolvedValue({ id: 'answer-1' })
+  submissionFileApi.uploadSubmissionFile.mockResolvedValue({ id: 'file-1' })
+  attachmentApi.uploadJobPostingAttachment.mockResolvedValue({ id: 'attachment-1' })
+  vi.stubGlobal('crypto', { randomUUID: vi.fn(() => `draft-${Math.random()}`) })
+  vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() })
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -131,32 +150,75 @@ it('필터 초기화 시 전체 목록 첫 페이지를 조회한다', async () 
   expect(screen.getByTestId('current-location')).toHaveTextContent('/applications')
 })
 
-it('등록 폼의 지원 연도를 검증한다', async () => {
+it('기업명만 입력하면 빈 선택 섹션을 건너뛰고 최소 지원 기록을 저장한다', async () => {
   renderRoutes('/applications/new')
-  fireEvent.change(await screen.findByLabelText('지원 연도'), { target: { value: '26' } })
-  fireEvent.click(screen.getByRole('button', { name: '지원 기록 등록' }))
-  expect(await screen.findByText('지원 연도는 4자리로 입력해 주세요.')).toBeInTheDocument()
-  expect(applicationApi.createApplication).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '최소 기업' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  await waitFor(() => expect(companyApi.createCompany).toHaveBeenCalledWith({ name: '최소 기업', memo: null }))
+  expect(postingApi.createJobPosting).toHaveBeenCalledWith(expect.objectContaining({ title: null, position: null, recruitmentDeadlineAt: null }))
+  expect(applicationApi.createApplication).toHaveBeenCalledWith(expect.objectContaining({ applicationYear: null, half: null, status: null }))
+  expect(stageApi.createRecruitmentStage).not.toHaveBeenCalled()
+  expect(coverLetterApi.createCoverLetterQuestion).not.toHaveBeenCalled()
 })
 
-it('기업 변경 시 채용공고 선택을 초기화하고 선택한 공고로 등록한다', async () => {
-  applicationApi.createApplication.mockResolvedValue(detail)
+it('기본 정보 전에 붙여넣은 공고 캡처의 미리보기를 유지하고 저장한다', async () => {
   renderRoutes('/applications/new')
-  await screen.findByRole('option', { name: company.name })
-  fireEvent.change(screen.getByLabelText('기업'), { target: { value: company.id } })
-  await waitFor(() => expect(postingApi.listJobPostings).toHaveBeenCalledWith(expect.objectContaining({ companyId: company.id })))
-  await screen.findByRole('option', { name: /백엔드 채용/ })
-  fireEvent.change(screen.getByLabelText('채용공고'), { target: { value: posting.id } })
-  fireEvent.change(screen.getByLabelText('기업'), { target: { value: secondCompany.id } })
-  expect(screen.getByLabelText('채용공고')).toHaveValue('')
-  await screen.findByRole('option', { name: /프론트엔드 채용/ })
-  fireEvent.change(screen.getByLabelText('채용공고'), { target: { value: secondPosting.id } })
-  fireEvent.click(screen.getByRole('button', { name: '지원 기록 등록' }))
+  const image = new File(['image'], 'clipboard.png', { type: 'image/png' })
+  fireEvent.paste(screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역'), { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
+  expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:preview')
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '캡처 기업' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  await waitFor(() => expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ jobPostingId: posting.id })))
+})
 
-  await waitFor(() => expect(applicationApi.createApplication.mock.calls[0][0]).toEqual(expect.objectContaining({
-    jobPostingId: secondPosting.id, applicationYear: new Date().getFullYear(), status: 'PLANNED',
-  })))
-  await waitFor(() => expect(screen.getByTestId('current-location')).toHaveTextContent(`/applications/${detail.id}`))
+it('기업명과 자기소개서 또는 전형만 입력해 각각 저장한다', async () => {
+  const first = renderRoutes('/applications/new')
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '자소서 기업' } })
+  fireEvent.change(screen.getByLabelText('자기소개서 1 문항'), { target: { value: '지원 동기' } })
+  fireEvent.change(screen.getByLabelText('자기소개서 1 답변'), { target: { value: '답변 내용' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  await waitFor(() => expect(coverLetterApi.upsertCoverLetterAnswer).toHaveBeenCalled())
+  first.unmount(); vi.clearAllMocks()
+  companyApi.listCompanies.mockResolvedValue(page([company])); companyApi.createCompany.mockResolvedValue(company)
+  postingApi.createJobPosting.mockResolvedValue(posting); applicationApi.createApplication.mockResolvedValue(detail)
+  stageApi.createRecruitmentStage.mockResolvedValue({ id: 'stage-1' })
+  renderRoutes('/applications/new')
+  fireEvent.change(screen.getByLabelText('임시 기록 제목'), { target: { value: '기업 미정 전형 기록' } })
+  fireEvent.change(screen.getByLabelText('전형 1 단계명'), { target: { value: '서류 전형' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  await waitFor(() => expect(stageApi.createRecruitmentStage).toHaveBeenCalledWith(expect.objectContaining({ applicationId: detail.id })))
+  expect(applicationApi.createApplication).toHaveBeenCalledWith(expect.objectContaining({ jobPostingId: null, temporaryTitle: '기업 미정 전형 기록' }))
+  expect(companyApi.createCompany).not.toHaveBeenCalled()
+  expect(postingApi.createJobPosting).not.toHaveBeenCalled()
+})
+
+it('모든 항목을 입력하고 작성 순서와 무관하게 순차 저장한다', async () => {
+  renderRoutes('/applications/new')
+  const submission = new File(['resume'], 'resume.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByLabelText('제출 파일 선택'), { target: { files: [submission] } })
+  fireEvent.change(screen.getByLabelText('전형 1 단계명'), { target: { value: '면접' } })
+  fireEvent.change(screen.getByLabelText('자기소개서 1 문항'), { target: { value: '문항' } })
+  fireEvent.change(screen.getByLabelText('자기소개서 1 답변'), { target: { value: '답변' } })
+  fireEvent.change(screen.getByLabelText('공고명'), { target: { value: '신입 채용' } })
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '전체 기업' } })
+  fireEvent.change(screen.getByLabelText('지원 연도'), { target: { value: '2026' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  await waitFor(() => expect(submissionFileApi.uploadSubmissionFile).toHaveBeenCalled())
+  expect(stageApi.createRecruitmentStage).toHaveBeenCalled()
+  expect(coverLetterApi.upsertCoverLetterAnswer).toHaveBeenCalled()
+})
+
+it('후속 저장 일부가 실패해도 기본 기록과 성공한 항목을 유지한다', async () => {
+  stageApi.createRecruitmentStage.mockRejectedValue(new Error('stage failed'))
+  renderRoutes('/applications/new')
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '부분 성공 기업' } })
+  fireEvent.change(screen.getByLabelText('전형 1 단계명'), { target: { value: '실패 전형' } })
+  fireEvent.change(screen.getByLabelText('자기소개서 1 문항'), { target: { value: '성공 문항' } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+  expect(await screen.findByText(/기본 지원 기록과 성공한 항목은 저장되었습니다/)).toBeInTheDocument()
+  expect(applicationApi.createApplication).toHaveBeenCalled()
+  expect(coverLetterApi.createCoverLetterQuestion).toHaveBeenCalled()
+  expect(screen.getByTestId('current-location')).toHaveTextContent('/applications/new')
 })
 
 it('지원 상세에서 연결 자원, 메모, 전형 절차, 자기소개서와 제출 파일 영역을 표시한다', async () => {
@@ -169,7 +231,7 @@ it('지원 상세에서 연결 자원, 메모, 전형 절차, 자기소개서와
   expect(screen.getByRole('heading', { name: '전형 절차' })).toBeInTheDocument()
   expect(await screen.findByText('등록된 전형 절차가 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '자기소개서' })).toBeInTheDocument()
-  expect(await screen.findByText('등록된 자기소개서 문항이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('등록된 자기소개서가 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '제출 파일' })).toBeInTheDocument()
   expect(await screen.findByText('등록된 제출 파일이 없습니다.')).toBeInTheDocument()
 })
