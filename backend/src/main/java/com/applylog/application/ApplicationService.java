@@ -1,5 +1,6 @@
 package com.applylog.application;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.UUID;
 
 import com.applylog.application.dto.ApplicationCreateRequest;
 import com.applylog.application.dto.ApplicationDetail;
+import com.applylog.application.dto.ApplicationNextStageCandidate;
+import com.applylog.application.dto.ApplicationNextStageSummary;
 import com.applylog.application.dto.ApplicationSummary;
 import com.applylog.application.dto.ApplicationUpdateRequest;
 import com.applylog.global.error.InvalidRequestException;
@@ -20,9 +23,11 @@ import com.applylog.jobposting.JobPostingRepository;
 import com.applylog.user.User;
 import com.applylog.user.UserRepository;
 import com.applylog.submissionfile.SubmissionFileCleanup;
+import com.applylog.recruitment.RecruitmentStageRepository;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,15 +41,21 @@ public class ApplicationService {
     private final JobPostingRepository jobPostingRepository;
     private final UserRepository userRepository;
     private final SubmissionFileCleanup submissionFileCleanup;
+    private final RecruitmentStageRepository recruitmentStageRepository;
+    private final Clock clock;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               JobPostingRepository jobPostingRepository,
                               UserRepository userRepository,
-                              SubmissionFileCleanup submissionFileCleanup) {
+                              SubmissionFileCleanup submissionFileCleanup,
+                              RecruitmentStageRepository recruitmentStageRepository,
+                              Clock clock) {
         this.applicationRepository = applicationRepository;
         this.jobPostingRepository = jobPostingRepository;
         this.userRepository = userRepository;
         this.submissionFileCleanup = submissionFileCleanup;
+        this.recruitmentStageRepository = recruitmentStageRepository;
+        this.clock = clock;
     }
 
     @Transactional
@@ -85,13 +96,16 @@ public class ApplicationService {
         if (employmentTypes != null && !employmentTypes.isEmpty()) {
             specification = specification.and((root, query, cb) -> root.get("employmentType").in(employmentTypes));
         }
-        return PageResponse.from(
-                applicationRepository.findAll(
-                        specification,
-                        PageRequestFactory.create(page, size, sort, SORT_FIELDS)
-                ),
-                ApplicationSummary::from
-        );
+        Page<Application> result = applicationRepository.findAll(
+                specification, PageRequestFactory.create(page, size, sort, SORT_FIELDS));
+        List<UUID> applicationIds = result.getContent().stream().map(Application::getId).toList();
+        var nextStages = applicationIds.isEmpty() ? java.util.Map.<UUID, ApplicationNextStageSummary>of()
+                : recruitmentStageRepository.findFutureCandidatesByApplicationIdIn(applicationIds, clock.instant()).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        ApplicationNextStageCandidate::applicationId,
+                        ApplicationNextStageCandidate::toSummary,
+                        (first, ignored) -> first));
+        return PageResponse.from(result, application -> ApplicationSummary.from(application, nextStages.get(application.getId())));
     }
 
     @Transactional(readOnly = true)

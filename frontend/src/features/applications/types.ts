@@ -1,6 +1,14 @@
 export type ApplicationHalf = 'FIRST_HALF' | 'SECOND_HALF'
 export type EmploymentType = 'FULL_TIME' | 'INTERN' | 'CONTRACT' | 'PART_TIME' | 'OTHER'
 export type ApplicationStatus = 'PLANNED' | 'APPLIED' | 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'WITHDRAWN'
+export type StageStatus = 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'SKIPPED'
+
+export interface ApplicationNextStage {
+  stageId: string
+  name: string
+  scheduledAt: string
+  status: StageStatus
+}
 
 export interface ApplicationSummary {
   id: string
@@ -15,6 +23,9 @@ export interface ApplicationSummary {
   employmentType: EmploymentType | null
   appliedAt: string | null
   status: ApplicationStatus | null
+  recruitmentStartAt: string | null
+  recruitmentDeadlineAt: string | null
+  nextStage: ApplicationNextStage | null
   createdAt: string
   updatedAt: string
 }
@@ -52,7 +63,7 @@ export interface ApplicationCreateInput {
   memo: string | null
 }
 
-export type ApplicationUpdateInput = Omit<ApplicationCreateInput, 'jobPostingId'>
+export type ApplicationUpdateInput = Partial<Omit<ApplicationCreateInput, 'jobPostingId'>>
 
 export interface ApplicationListParams {
   year?: number

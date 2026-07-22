@@ -40,16 +40,14 @@ it('PDF Blob을 화면 안의 object 미리보기로 표시한다', async () => 
   expect(await screen.findByLabelText('공고.pdf PDF 미리보기')).toHaveAttribute('data', 'blob:preview')
 })
 
-it('붙여넣은 이미지를 File로 변환해 미리 보여주고 텍스트 항목은 무시한다', async () => {
-  const upload = vi.fn().mockResolvedValue(undefined)
-  render(<ClipboardImagePasteZone onUpload={upload} />)
+it('붙여넣은 이미지를 자동 파일명의 File로 변환하고 텍스트 항목은 무시한다', async () => {
+  const onFiles = vi.fn()
+  render(<ClipboardImagePasteZone onFiles={onFiles} />)
   const zone = screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역')
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'string', type: 'text/plain', getAsFile: () => null }] } })
-  expect(screen.queryByRole('button', { name: '붙여넣은 이미지 저장' })).not.toBeInTheDocument()
+  expect(onFiles).not.toHaveBeenCalled()
   const source = new File(['png'], 'clipboard.png', { type: 'image/png' })
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => source }] } })
-  expect(await screen.findByRole('img', { name: /채용공고_캡처_/ })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '붙여넣은 이미지 저장' }))
-  await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
-  expect(upload.mock.calls[0][0]).toEqual(expect.objectContaining({ type: 'image/png' }))
+  await waitFor(() => expect(onFiles).toHaveBeenCalledTimes(1))
+  expect(onFiles.mock.calls[0][0][0]).toEqual(expect.objectContaining({ type: 'image/png', name: expect.stringMatching(/^채용공고_캡처_.*\.png$/) }))
 })

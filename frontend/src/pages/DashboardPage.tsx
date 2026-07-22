@@ -1,17 +1,21 @@
+import { useState } from 'react'
 import { useCurrentUserQuery } from '../features/auth/hooks'
 import {
   ApplicationStatusOverview,
   DashboardSummary,
   QuickActions,
   RecentApplications,
+  RecentViewedApplications,
   UpcomingDeadlines,
   UpcomingStages,
 } from '../features/dashboard/components/DashboardSections'
 import { useDashboardQuery } from '../features/dashboard/hooks'
+import { getRecentApplicationVisits } from '../features/applications/recent'
 
 export function DashboardPage() {
   const currentUser = useCurrentUserQuery()
   const dashboard = useDashboardQuery()
+  const [recentViewed] = useState(getRecentApplicationVisits)
 
   if (dashboard.isPending) {
     return <main className="workspace-page dashboard-page"><p role="status">대시보드를 불러오는 중입니다.</p></main>
@@ -40,10 +44,11 @@ export function DashboardPage() {
       </header>
       <DashboardSummary summary={value.summary} />
       <div className="dashboard-two-column">
-        <ApplicationStatusOverview counts={value.applicationStatusCounts} />
+        <RecentApplications title="진행 중인 지원" applications={value.recentApplications.filter((application) => application.status === 'APPLIED' || application.status === 'IN_PROGRESS')} />
         <UpcomingDeadlines deadlines={value.upcomingDeadlines} />
         <UpcomingStages stages={value.upcomingStages} />
-        <RecentApplications applications={value.recentApplications} />
+        <RecentViewedApplications applications={recentViewed} />
+        <ApplicationStatusOverview counts={value.applicationStatusCounts} />
       </div>
     </main>
   )

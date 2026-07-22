@@ -480,6 +480,108 @@ a {
   border-radius: 0.5rem;
 }
 
+.application-controls {
+  display: grid;
+  gap: 1rem;
+}
+
+.quick-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.quick-filter {
+  color: #334155;
+  background: #f1f5f9;
+}
+
+.quick-filter.selected {
+  color: #fff;
+  background: #1d4ed8;
+}
+
+.application-groups {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.application-group h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.application-record-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.application-record {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.625rem;
+  background: #f8fafc;
+}
+
+.application-record:hover,
+.application-record:focus-within {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 0.2rem rgb(37 99 235 / 12%);
+}
+
+.application-record-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.application-record-link:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.application-record-content,
+.record-status-control {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.application-record-content h3 {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.application-record dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+}
+
+.application-record dl div { min-width: 0; }
+.application-record dt { color: #64748b; font-size: 0.8rem; font-weight: 700; }
+.application-record dd { margin: 0.2rem 0 0; overflow-wrap: anywhere; }
+.application-record .next-stage { grid-column: span 2; }
+
+.record-status-control {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+.record-status-control label { font-size: 0.8rem; font-weight: 700; }
+.record-status-control select { width: 100%; padding: 0.6rem; border: 1px solid #94a3b8; border-radius: 0.375rem; font: inherit; }
+.record-status-control span { color: #475569; font-size: 0.8rem; }
+
 .checkbox-row {
   display: flex;
   flex-wrap: wrap;
@@ -779,6 +881,10 @@ a {
   .stage-card-heading,
   .cover-letter-card-heading { align-items: stretch; flex-direction: column; }
   .file-card-heading { align-items: stretch; flex-direction: column; }
+
+  .application-record { grid-template-columns: 1fr; }
+  .application-record dl { grid-template-columns: 1fr; }
+  .application-record .next-stage { grid-column: auto; }
 
   .dashboard-header,
   .dashboard-list-heading {

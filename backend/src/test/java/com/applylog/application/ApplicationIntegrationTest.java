@@ -106,6 +106,33 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    void listsPartialRecordsAndOnlyTheClosestEligibleFutureStage() throws Exception {
+        UUID applicationId = createApplication(owner, firstPostingId, 2026, "FIRST_HALF", "FULL_TIME", "APPLIED", null, null);
+        UUID otherApplicationId = createApplication(other, otherPostingId, 2026, "FIRST_HALF", "FULL_TIME", "APPLIED", null, null);
+
+        createStage(owner, applicationId, "지난 전형", 1, "2020-01-01T00:00:00Z", "PENDING");
+        createStage(owner, applicationId, "제외된 실패 전형", 2, "2099-01-01T00:00:00Z", "FAILED");
+        createStage(owner, applicationId, "가까운 면접", 3, "2099-02-01T00:00:00Z", "PENDING");
+        createStage(owner, applicationId, "나중 면접", 4, "2099-03-01T00:00:00Z", "IN_PROGRESS");
+        createStage(other, otherApplicationId, "다른 사용자 전형", 1, "2099-01-01T00:00:00Z", "PENDING");
+
+        mockMvc.perform(get("/api/v1/applications").with(auth(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].recruitmentStartAt").doesNotExist())
+                .andExpect(jsonPath("$.content[0].nextStage.name").value("가까운 면접"))
+                .andExpect(jsonPath("$.content[0].nextStage.status").value("PENDING"));
+
+        mockMvc.perform(post("/api/v1/applications").with(auth(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"temporaryTitle\":\"기업 미정 기록\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/v1/applications").with(auth(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].jobPostingTitle").doesNotExist());
+    }
+
+    @Test
     void rejectsOtherUsersPostingAndInvalidInput() throws Exception {
         mockMvc.perform(post("/api/v1/applications").with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -279,6 +306,15 @@ class ApplicationIntegrationTest {
         if (appliedAt != null) node.put("appliedAt", appliedAt);
         if (memo != null) node.put("memo", memo);
         return objectMapper.writeValueAsString(node);
+    }
+
+    private void createStage(User user, UUID applicationId, String name, int sequence,
+                             String scheduledAt, String statusValue) throws Exception {
+        mockMvc.perform(post("/api/v1/applications/{applicationId}/stages", applicationId).with(auth(user))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", name, "sequence", sequence, "scheduledAt", scheduledAt, "status", statusValue))))
+                .andExpect(status().isCreated());
     }
 
     private UUID idFrom(MvcResult result) throws Exception {

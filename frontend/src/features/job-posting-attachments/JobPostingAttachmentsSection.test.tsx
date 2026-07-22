@@ -2,85 +2,34 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { JobPostingAttachmentsSection } from './components/JobPostingAttachmentsSection'
 
-const api = vi.hoisted(() => ({
-  listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
-  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(), previewJobPostingAttachment: vi.fn(),
-}))
+const api = vi.hoisted(() => ({ listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(), deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(), previewJobPostingAttachment: vi.fn() }))
 vi.mock('./api', () => api)
 vi.mock('../../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
+const attachment = { id: 'attachment-1', jobPostingId: 'posting-1', attachmentType: 'SCREENSHOT' as const, originalFileName: '공고 화면.png', contentType: 'image/png', fileSize: 1024, description: null, createdAt: '2026-07-19T00:00:00Z', updatedAt: '2026-07-19T00:00:00Z', downloadUrl: '/download' }
+const wrapper = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>)
 
-const attachment = {
-  id: 'attachment-1', jobPostingId: 'posting-1', attachmentType: 'SCREENSHOT' as const,
-  originalFileName: '공고 화면.png', contentType: 'image/png', fileSize: 1024, description: null,
-  createdAt: '2026-07-19T00:00:00Z', updatedAt: '2026-07-19T00:00:00Z',
-  downloadUrl: '/api/v1/job-postings/posting-1/attachments/attachment-1/download',
-}
+beforeEach(() => { vi.clearAllMocks(); api.listJobPostingAttachments.mockResolvedValue([]); api.previewJobPostingAttachment.mockResolvedValue(new Blob(['png'], { type: 'image/png' })); Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:attachment') }); Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() }); vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {}) })
+afterEach(() => vi.restoreAllMocks())
 
-function renderSection() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<QueryClientProvider client={client}><JobPostingAttachmentsSection jobPostingId="posting-1" /></QueryClientProvider>)
-}
-
-beforeEach(() => {
-  vi.clearAllMocks()
-  api.listJobPostingAttachments.mockResolvedValue([])
-  api.previewJobPostingAttachment.mockResolvedValue(new Blob(['preview'], { type: 'image/png' }))
-  vi.stubGlobal('confirm', vi.fn(() => true))
-  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:attachment') })
-  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+it('조회 모드는 서버 미리보기와 다운로드만 제공한다', async () => {
+  api.listJobPostingAttachments.mockResolvedValue([attachment]); api.downloadJobPostingAttachment.mockResolvedValue({ data: new Blob(['png']), headers: {} })
+  wrapper(<JobPostingAttachmentsSection jobPostingId="posting-1" />)
+  expect(await screen.findByRole('img', { name: attachment.originalFileName })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /정보 수정|삭제|업로드/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '다운로드' })); await waitFor(() => expect(api.downloadJobPostingAttachment).toHaveBeenCalled())
 })
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
+it('편집 모드는 신규 파일, 메타데이터와 삭제를 상위 초안에만 전달한다', () => {
+  const onAdd = vi.fn(); const onPatch = vi.fn(); const onRemove = vi.fn()
+  wrapper(<JobPostingAttachmentsSection mode="edit" jobPostingId="posting-1" files={[{ key: attachment.id, serverId: attachment.id, originalFileName: '공고.txt', contentType: 'text/plain', fileSize: attachment.fileSize, attachmentType: attachment.attachmentType, description: null }]} onAdd={onAdd} onPatch={onPatch} onRemove={onRemove} onRestore={vi.fn()} />)
+  const pdf = new File(['pdf'], '공고.pdf', { type: 'application/pdf' }); fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), { target: { files: [pdf] } })
+  fireEvent.change(screen.getByLabelText('첨부파일 유형'), { target: { value: 'OTHER' } }); fireEvent.change(screen.getByLabelText('설명 (선택)'), { target: { value: '설명' } }); fireEvent.click(screen.getByRole('button', { name: '삭제 예정' }))
+  expect(onAdd).toHaveBeenCalled(); expect(onPatch).toHaveBeenCalledWith(attachment.id, { attachmentType: 'OTHER' }); expect(onRemove).toHaveBeenCalledWith(attachment.id)
+  expect(api.uploadJobPostingAttachment).not.toHaveBeenCalled(); expect(api.updateJobPostingAttachment).not.toHaveBeenCalled(); expect(api.deleteJobPostingAttachment).not.toHaveBeenCalled()
 })
 
-it('빈 상태를 표시하고 허용된 첨부파일을 업로드한다', async () => {
-  api.uploadJobPostingAttachment.mockResolvedValue(attachment)
-  renderSection()
-  expect(await screen.findByText('등록된 채용공고 자료가 없습니다.')).toBeInTheDocument()
-  const selected = new File(['png'], 'posting.png', { type: 'image/png' })
-  fireEvent.change(screen.getByLabelText('파일'), { target: { files: [selected] } })
-  fireEvent.click(screen.getByRole('button', { name: '파일 업로드' }))
-  await waitFor(() => expect(api.uploadJobPostingAttachment.mock.calls[0][0]).toEqual(expect.objectContaining({
-    jobPostingId: 'posting-1', file: selected, attachmentType: 'SCREENSHOT',
-  })))
-})
-
-it('첨부 목록의 한글 유형, 메타데이터 수정과 삭제를 처리한다', async () => {
-  api.listJobPostingAttachments.mockResolvedValue([attachment])
-  api.updateJobPostingAttachment.mockResolvedValue({ ...attachment, attachmentType: 'PDF' })
-  api.deleteJobPostingAttachment.mockResolvedValue(undefined)
-  api.downloadJobPostingAttachment.mockResolvedValue({ data: new Blob(['png']), headers: {} })
-  renderSection()
-  expect(await screen.findByText('공고 화면.png')).toBeInTheDocument()
-  expect(screen.getByText('화면 캡처', { selector: '.status-badge' })).toBeInTheDocument()
-  expect(screen.getByText('1.0 KB · image/png')).toBeInTheDocument()
-
-  fireEvent.click(screen.getByRole('button', { name: '다운로드' }))
-  await waitFor(() => expect(api.downloadJobPostingAttachment).toHaveBeenCalledWith('posting-1', 'attachment-1'))
-
-  fireEvent.click(screen.getByRole('button', { name: '정보 수정' }))
-  fireEvent.change(screen.getAllByLabelText('첨부파일 유형').at(-1)!, { target: { value: 'PDF' } })
-  fireEvent.click(screen.getByRole('button', { name: '저장' }))
-  await waitFor(() => expect(api.updateJobPostingAttachment.mock.calls[0][0]).toEqual(expect.objectContaining({
-    jobPostingId: 'posting-1', attachmentId: 'attachment-1', update: expect.objectContaining({ attachmentType: 'PDF' }),
-  })))
-  fireEvent.click(await screen.findByRole('button', { name: '삭제' }))
-  await waitFor(() => expect(api.deleteJobPostingAttachment.mock.calls[0][0]).toEqual({ jobPostingId: 'posting-1', attachmentId: 'attachment-1' }))
-})
-
-it('첨부파일 목록 오류와 업로드 오류를 표시한다', async () => {
-  api.listJobPostingAttachments.mockRejectedValue({ apiError: { message: '첨부 목록 실패' } })
-  const first = renderSection()
-  expect(await screen.findByRole('alert')).toHaveTextContent('첨부 목록 실패')
-  first.unmount()
-
-  api.listJobPostingAttachments.mockResolvedValue([])
-  api.uploadJobPostingAttachment.mockRejectedValue({ apiError: { message: '업로드 실패' } })
-  renderSection()
-  fireEvent.change(await screen.findByLabelText('파일'), { target: { files: [new File(['x'], 'posting.txt', { type: 'text/plain' })] } })
-  fireEvent.click(screen.getByRole('button', { name: '파일 업로드' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('업로드 실패')
+it('로컬 이미지 미리보기와 삭제 취소를 유지한다', () => {
+  const onRestore = vi.fn()
+  wrapper(<JobPostingAttachmentsSection mode="edit" jobPostingId="posting-1" files={[{ key: 'new', isNew: true, originalFileName: '붙여넣기.png', contentType: 'image/png', fileSize: 3, attachmentType: 'SCREENSHOT', description: null, previewUrl: 'blob:local' }, { key: attachment.id, serverId: attachment.id, deleted: true, originalFileName: attachment.originalFileName, contentType: attachment.contentType, fileSize: attachment.fileSize, attachmentType: attachment.attachmentType, description: null }]} onAdd={vi.fn()} onPatch={vi.fn()} onRemove={vi.fn()} onRestore={onRestore} />)
+  expect(screen.getByRole('img', { name: '붙여넣기.png' })).toHaveAttribute('src', 'blob:local'); fireEvent.click(screen.getByRole('button', { name: '삭제 취소' })); expect(onRestore).toHaveBeenCalledWith(attachment.id)
 })

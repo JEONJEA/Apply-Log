@@ -11,7 +11,11 @@ export const applicationKeys = {
 }
 
 export function useApplicationsQuery(params: ApplicationListParams) {
-  return useQuery({ queryKey: applicationKeys.list(params), queryFn: () => listApplications(params) })
+  return useQuery({
+    queryKey: applicationKeys.list(params),
+    queryFn: () => listApplications(params),
+    placeholderData: (previousData) => previousData,
+  })
 }
 
 export function useApplicationQuery(id: string) {

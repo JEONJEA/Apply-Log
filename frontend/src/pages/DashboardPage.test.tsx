@@ -118,7 +118,7 @@ it('모든 목록의 빈 상태와 빠른 작업 링크를 표시한다', async 
 
   expect(await screen.findByText('마감이 예정된 채용공고가 없습니다.')).toBeInTheDocument()
   expect(screen.getByText('예정된 전형 일정이 없습니다.')).toBeInTheDocument()
-  expect(screen.getByText('등록된 지원 기록이 없습니다.')).toBeInTheDocument()
+  expect(screen.getByText('진행 중인 지원 기록이 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '새 지원 기록' })).toHaveAttribute('href', '/applications/new')
   expect(screen.getByRole('link', { name: '기업 관리' })).toHaveAttribute('href', '/companies')
   expect(screen.getByRole('link', { name: '채용공고 확인' })).toHaveAttribute('href', '/companies')

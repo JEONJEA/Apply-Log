@@ -127,9 +127,9 @@ features/applications/
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
 | `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 공고 원문과 첨부파일 |
 
-지원 상세는 기본 정보 패널, `RecruitmentStagesSection`, `CoverLettersSection`, `SubmissionFilesSection`을 조합하며 각 섹션에는 `applicationId`만 전달한다. 채용공고 상세는 기본 정보 패널과 `JobPostingAttachmentsSection`을 조합하고 `jobPostingId`만 전달한다.
+지원 상세는 `ApplicationDetailPage`와 `features/application-workspace/hooks/useApplicationEditor.ts`를 조합한다. 훅은 지원·채용공고·전형·자기소개서·제출 파일·채용공고 첨부자료의 서버 값을 하나의 편집 초안으로 복사하고 서버 ID, 임시 ID, 삭제 예정 상태와 항목별 저장 기준선을 관리한다. `SubmissionFilesSection`과 `JobPostingAttachmentsSection`은 조회 모드에서 Query·다운로드·서버 Blob 미리보기를 사용하고, 수정 모드에서는 훅이 전달한 초안만 변경해 자체 Mutation을 실행하지 않는다. 전체 저장은 변경된 채용공고, 지원, 전형, 자기소개서, 제출 파일, 채용공고 첨부자료 순으로 기존 API를 호출한다. 신규 문항이나 파일 생성 성공 뒤 후속 항목이 실패하면 실제 서버 ID와 기준선을 남겨 재시도에서 중복 생성·업로드하지 않는다. 성공한 부분은 기준선을 갱신하고 실패한 `File`과 입력값은 보존한다. 성공 시 지원 상세·전형·자기소개서·채용공고·두 파일 목록·지원 목록·대시보드 Query를 무효화한다. 채용공고 상세는 기존 독립 첨부자료 관리 흐름을 유지한다.
 
-파일 목록 Query Key에는 부모 ID를 포함한다. 업로드·수정·삭제 성공 시 해당 부모 파일 목록만 무효화한다. 다운로드는 공통 인증 Axios에서 `responseType: 'blob'`으로 받고 응답 `Content-Disposition` 파일명을 우선하며, Object URL은 클릭 직후 해제한다.
+파일 목록 Query Key에는 부모 ID를 포함한다. 업로드·수정·삭제 성공 시 해당 부모 파일 목록만 무효화한다. 다운로드는 공통 인증 Axios에서 `responseType: 'blob'`으로 받고 응답 `Content-Disposition` 파일명을 우선하며, Object URL은 클릭 직후 해제한다. 전체 수정에서 선택하거나 붙여넣은 신규 이미지·PDF는 훅이 소유한 로컬 Object URL로 미리보고, 항목 제거·취소·업로드 성공·unmount·초안 초기화 시 Set에서 한 번만 제거하고 `URL.revokeObjectURL`을 호출한다.
 
 `features/cover-letters/`는 API 타입과 호출, `applicationId`를 포함한 Query Key·Mutation, Zod 스키마, 상태 라벨, Unicode 코드 포인트 유틸리티, 문항·답변 폼과 섹션을 소유한다. 모든 성공 Mutation은 해당 지원의 문항 목록 Query를 무효화한다. 답변 서버 상태를 페이지 컴포넌트나 별도 전역 상태에 복제하지 않는다.
 
@@ -138,6 +138,8 @@ features/applications/
 인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인·회원가입은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
+
+지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 localStorage에 보조적으로 저장한다.
 
 대시보드는 `features/dashboard`의 타입, API, Query 훅과 섹션 컴포넌트를 조합한다. `GET /dashboard`를 한 번 호출하며 Application, JobPosting, RecruitmentStage 생성·수정·삭제 성공 후 `dashboardKeys.all`만 명시적으로 무효화한다. 상태 라벨은 `features/applications/labels`, 전형 라벨은 `features/recruitment-stages/labels`를 재사용한다.
 

@@ -130,9 +130,9 @@ it('보호 페이지에 공통 내비게이션을 표시하고 현재 메뉴와 
   expect(screen.getByRole('link', { name: '홈' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: '지원 현황' })).not.toHaveAttribute('aria-disabled')
 
-  fireEvent.click(screen.getByRole('link', { name: '기업' }))
+  fireEvent.click(screen.getByRole('link', { name: '기업별 보기' }))
   expect(await screen.findByRole('heading', { name: '기업 관리' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '기업' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: '기업별 보기' })).toHaveAttribute('aria-current', 'page')
 
   fireEvent.click(screen.getByRole('link', { name: '지원 현황' }))
   expect(await screen.findByRole('heading', { name: '지원 현황' })).toBeInTheDocument()

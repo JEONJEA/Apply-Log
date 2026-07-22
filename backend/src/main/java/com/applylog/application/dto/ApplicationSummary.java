@@ -22,16 +22,21 @@ public record ApplicationSummary(
         EmploymentType employmentType,
         Instant appliedAt,
         ApplicationStatus status,
+        Instant recruitmentStartAt,
+        Instant recruitmentDeadlineAt,
+        ApplicationNextStageSummary nextStage,
         Instant createdAt,
         Instant updatedAt
 ) {
-    public static ApplicationSummary from(Application application) {
+    public static ApplicationSummary from(Application application, ApplicationNextStageSummary nextStage) {
         JobPosting posting = application.getJobPosting();
         return new ApplicationSummary(
                 application.getId(), posting == null ? null : posting.getId(), posting == null ? null : posting.getCompany().getId(),
                 posting == null ? null : posting.getCompany().getName(), application.getTemporaryTitle(),
                 posting == null ? null : posting.getTitle(), posting == null ? null : posting.getPosition(), application.getApplicationYear(), application.getHalf(),
                 application.getEmploymentType(), application.getAppliedAt(), application.getStatus(),
+                posting == null ? null : posting.getRecruitmentStartAt(),
+                posting == null ? null : posting.getRecruitmentDeadlineAt(), nextStage,
                 application.getCreatedAt(), application.getUpdatedAt()
         );
     }

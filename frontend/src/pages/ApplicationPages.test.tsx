@@ -44,6 +44,8 @@ const secondCompany = { ...company, id: 'company-2', name: 'Second Corp' }
 const posting = { id: 'posting-1', companyId: company.id, companyName: company.name, title: '백엔드 채용', position: 'Backend',
   recruitmentStartAt: null, recruitmentDeadlineAt: '2026-12-31T00:00:00Z', sourceUrl: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
 const secondPosting = { ...posting, id: 'posting-2', companyId: secondCompany.id, companyName: secondCompany.name, title: '프론트엔드 채용', position: 'Frontend' }
+const storedFile = { id: 'file-existing', applicationId: 'application-1', fileType: 'RESUME' as const, originalFileName: '이력서.pdf', contentType: 'application/pdf', fileSize: 100, description: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', downloadUrl: '/download' }
+const storedAttachment = { id: 'attachment-existing', jobPostingId: posting.id, attachmentType: 'SCREENSHOT' as const, originalFileName: '공고.png', contentType: 'image/png', fileSize: 100, description: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', downloadUrl: '/download' }
 const summary = { id: 'application-1', jobPostingId: posting.id, companyId: company.id, companyName: company.name,
   jobPostingTitle: posting.title, position: posting.position, applicationYear: 2026, half: 'FIRST_HALF' as const,
   employmentType: 'FULL_TIME' as const, appliedAt: '2026-03-01T00:00:00Z', status: 'APPLIED' as const,
@@ -80,6 +82,7 @@ beforeEach(() => {
     Promise.resolve(page(companyId === secondCompany.id ? [secondPosting] : [posting])))
   postingApi.getJobPosting.mockResolvedValue({ ...posting, originalContent: null })
   attachmentApi.listJobPostingAttachments.mockResolvedValue([])
+  attachmentApi.previewJobPostingAttachment.mockResolvedValue(new Blob(['preview'], { type: 'image/png' }))
   stageApi.listRecruitmentStages.mockResolvedValue([])
   coverLetterApi.listCoverLetterQuestions.mockResolvedValue([])
   submissionFileApi.listSubmissionFiles.mockResolvedValue([])
@@ -89,8 +92,8 @@ beforeEach(() => {
   stageApi.createRecruitmentStage.mockResolvedValue({ id: 'stage-1' })
   coverLetterApi.createCoverLetterQuestion.mockResolvedValue({ id: 'question-1' })
   coverLetterApi.upsertCoverLetterAnswer.mockResolvedValue({ id: 'answer-1' })
-  submissionFileApi.uploadSubmissionFile.mockResolvedValue({ id: 'file-1' })
-  attachmentApi.uploadJobPostingAttachment.mockResolvedValue({ id: 'attachment-1' })
+  submissionFileApi.uploadSubmissionFile.mockImplementation(({ file, fileType, description }: { file: File; fileType: string; description: string | null }) => Promise.resolve({ ...storedFile, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size, fileType, description }))
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file, attachmentType, description }: { file: File; attachmentType: string; description: string | null }) => Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size, attachmentType, description }))
   vi.stubGlobal('crypto', { randomUUID: vi.fn(() => `draft-${Math.random()}`) })
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() })
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -102,7 +105,7 @@ it('지원 목록의 로딩, 빈 데이터와 오류 상태를 표시한다', as
   const loading = renderRoutes('/applications')
   expect(screen.getByRole('status')).toHaveTextContent('지원 기록을 불러오는 중')
   resolve(page([]))
-  expect(await screen.findByText('조건에 맞는 지원 기록이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('아직 등록된 지원 기록이 없습니다.')).toBeInTheDocument()
   loading.unmount()
 
   applicationApi.listApplications.mockRejectedValue({ apiError: { message: '목록 오류' } })
@@ -114,7 +117,7 @@ it('지원 목록에 한글 라벨과 상세 링크를 표시한다', async () =
   renderRoutes('/applications')
   expect(await screen.findByRole('link', { name: company.name })).toHaveAttribute('href', `/applications/${summary.id}`)
   expect(screen.getByText(/2026년 상반기/)).toBeInTheDocument()
-  expect(screen.getByText('정규직')).toBeInTheDocument()
+  expect(screen.getAllByText('정규직').length).toBeGreaterThan(0)
   expect(screen.getByText('지원 완료', { selector: '.status-badge' })).toBeInTheDocument()
 })
 
@@ -236,18 +239,250 @@ it('지원 상세에서 연결 자원, 메모, 전형 절차, 자기소개서와
   expect(await screen.findByText('등록된 제출 파일이 없습니다.')).toBeInTheDocument()
 })
 
-it('상태 변경을 확인한 뒤 수정하고 지원 기록을 삭제한다', async () => {
-  const changed = { ...detail, status: 'PASSED' as const }
-  applicationApi.updateApplication.mockResolvedValue(changed)
-  applicationApi.deleteApplication.mockResolvedValue(undefined)
+it('상세 화면은 단일 전체 수정 모드에서 지원·공고·신규 전형을 함께 저장한다', async () => {
+  applicationApi.updateApplication.mockResolvedValue({ ...detail, status: 'PASSED' })
+  postingApi.updateJobPosting.mockResolvedValue({ ...posting, title: '수정 공고' })
+  stageApi.createRecruitmentStage.mockResolvedValue({ id: 'stage-1', name: '서류 전형' })
   renderRoutes(`/applications/${detail.id}`)
-  fireEvent.click(await screen.findByRole('button', { name: '지원 기록 수정' }))
-  expect(screen.getByText(/연결된 채용공고는 수정할 수 없습니다/)).toBeInTheDocument()
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  expect(screen.queryByRole('button', { name: '지원 기록 수정' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '채용공고 정보 수정' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '전형 절차 추가' })).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('지원 상태'), { target: { value: 'PASSED' } })
-  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
-  await waitFor(() => expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('합격')))
-  await waitFor(() => expect(applicationApi.updateApplication.mock.calls[0][0]).toEqual(expect.objectContaining({ id: detail.id })))
-  fireEvent.click(await screen.findByRole('button', { name: '지원 기록 삭제' }))
-  await waitFor(() => expect(applicationApi.deleteApplication.mock.calls[0][0]).toBe(detail.id))
-  expect(screen.getByTestId('current-location')).toHaveTextContent('/applications')
+  fireEvent.change(screen.getByLabelText('공고명'), { target: { value: '수정 공고' } })
+  fireEvent.click(screen.getByRole('button', { name: '전형 절차 추가' }))
+  fireEvent.change(screen.getByLabelText('단계명'), { target: { value: '서류 전형' } })
+  expect(stageApi.createRecruitmentStage).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(postingApi.updateJobPosting).toHaveBeenCalledWith(expect.objectContaining({ id: posting.id })))
+  expect(applicationApi.updateApplication).toHaveBeenCalledWith(expect.objectContaining({ id: detail.id }))
+  expect(stageApi.createRecruitmentStage).toHaveBeenCalledWith(expect.objectContaining({ applicationId: detail.id }))
+  expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '전체 수정' })).toBeInTheDocument()
+})
+
+it('기존 전형 수정·삭제 예정과 신규 전형 삭제는 전체 저장 전 서버에 반영하지 않는다', async () => {
+  const existing = { id: 'stage-existing', applicationId: detail.id, name: '1차 면접', sequence: 1, scheduledAt: null, completedAt: null, status: 'PENDING' as const, memo: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  stageApi.listRecruitmentStages.mockResolvedValue([existing])
+  stageApi.updateRecruitmentStage.mockResolvedValue({ ...existing, name: '실무 면접' })
+  stageApi.deleteRecruitmentStage.mockResolvedValue(undefined)
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('단계명'), { target: { value: '실무 면접' } })
+  fireEvent.click(screen.getByRole('button', { name: '전형 절차 추가' }))
+  fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[1])
+  expect(stageApi.updateRecruitmentStage).not.toHaveBeenCalled()
+  expect(stageApi.deleteRecruitmentStage).not.toHaveBeenCalled()
+  expect(stageApi.createRecruitmentStage).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(stageApi.updateRecruitmentStage).toHaveBeenCalledWith(expect.objectContaining({ stageId: existing.id })))
+  expect(stageApi.deleteRecruitmentStage).not.toHaveBeenCalled()
+  expect(stageApi.createRecruitmentStage).not.toHaveBeenCalled()
+})
+
+it('삭제 예정 기존 전형은 전체 저장 시에만 삭제하고, 취소는 로컬 변경을 폐기한다', async () => {
+  const existing = { id: 'stage-existing', applicationId: detail.id, name: '1차 면접', sequence: 1, scheduledAt: null, completedAt: null, status: 'PENDING' as const, memo: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  stageApi.listRecruitmentStages.mockResolvedValue([existing])
+  stageApi.deleteRecruitmentStage.mockResolvedValue(undefined)
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '삭제 예정' }))
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  expect(window.confirm).toHaveBeenCalledWith('저장하지 않은 변경사항이 있습니다. 취소하시겠습니까?')
+  expect(stageApi.deleteRecruitmentStage).not.toHaveBeenCalled()
+  expect(await screen.findByText(/1\. 1차 면접/)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '삭제 예정' }))
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(stageApi.deleteRecruitmentStage).toHaveBeenCalledWith({ applicationId: detail.id, stageId: existing.id }))
+})
+
+it('부분 실패에서는 수정 모드와 실패한 전형 입력을 유지하고 성공한 요청을 반복하지 않는다', async () => {
+  applicationApi.updateApplication.mockResolvedValue({ ...detail, memo: '변경 메모' })
+  stageApi.createRecruitmentStage.mockRejectedValueOnce({ apiError: { message: '순서가 중복되었습니다.' } })
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('메모'), { target: { value: '변경 메모' } })
+  fireEvent.click(screen.getByRole('button', { name: '전형 절차 추가' }))
+  fireEvent.change(screen.getByLabelText('단계명'), { target: { value: '재시도 전형' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  expect(await screen.findByRole('alert')).toHaveTextContent('순서가 중복되었습니다.')
+  expect(screen.getByLabelText('단계명')).toHaveValue('재시도 전형')
+  expect(screen.getAllByRole('button', { name: '전체 저장' })).toHaveLength(2)
+
+  stageApi.createRecruitmentStage.mockResolvedValueOnce({ id: 'stage-retry', name: '재시도 전형' })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(stageApi.createRecruitmentStage).toHaveBeenCalledTimes(2))
+  expect(applicationApi.updateApplication).toHaveBeenCalledTimes(1)
+})
+
+it('빈 자기소개서도 전체 수정에서 문항과 답변을 추가해 한 번에 저장한다', async () => {
+  const createdQuestion = { id: 'question-new', applicationId: detail.id, content: '지원 동기', sequence: 1, characterLimit: 10, answer: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  const savedAnswer = { id: 'answer-new', content: '답변 내용', characterCount: 5, status: 'DRAFT' as const, submittedAt: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  coverLetterApi.listCoverLetterQuestions.mockResolvedValueOnce([]).mockResolvedValue([{ ...createdQuestion, answer: savedAnswer }])
+  coverLetterApi.createCoverLetterQuestion.mockResolvedValue(createdQuestion)
+  coverLetterApi.upsertCoverLetterAnswer.mockResolvedValue(savedAnswer)
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '자기소개서 문항 추가' }))
+  fireEvent.change(screen.getByLabelText('문항'), { target: { value: '지원 동기' } })
+  fireEvent.change(screen.getByLabelText('권장 글자 수'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('답변 내용'), { target: { value: '답변 내용' } })
+  expect(coverLetterApi.createCoverLetterQuestion).not.toHaveBeenCalled()
+  expect(coverLetterApi.upsertCoverLetterAnswer).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(coverLetterApi.createCoverLetterQuestion).toHaveBeenCalledWith({ applicationId: detail.id, input: { content: '지원 동기', sequence: 1, characterLimit: 10 } }))
+  expect(coverLetterApi.upsertCoverLetterAnswer).toHaveBeenCalledWith({ applicationId: detail.id, questionId: createdQuestion.id, input: { content: '답변 내용', status: 'DRAFT' } })
+  expect(await screen.findByText('지원 동기')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '문항 저장' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '답변 저장' })).not.toBeInTheDocument()
+})
+
+it('자기소개서의 문항과 답변 변경은 각각 필요한 API만 호출한다', async () => {
+  const question = { id: 'question-1', applicationId: detail.id, content: '기존 문항', sequence: 1, characterLimit: 10, answer: { id: 'answer-1', content: '기존 답변', characterCount: 5, status: 'DRAFT' as const, submittedAt: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  coverLetterApi.listCoverLetterQuestions.mockResolvedValue([question])
+  coverLetterApi.updateCoverLetterQuestion.mockResolvedValue({ ...question, content: '수정 문항' })
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('문항'), { target: { value: '수정 문항' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(coverLetterApi.updateCoverLetterQuestion).toHaveBeenCalledWith(expect.objectContaining({ questionId: question.id })))
+  expect(coverLetterApi.upsertCoverLetterAnswer).not.toHaveBeenCalled()
+})
+
+it('문항 생성 후 답변 실패는 실제 questionId를 유지해 재시도 시 문항을 중복 생성하지 않는다', async () => {
+  const createdQuestion = { id: 'question-retry', applicationId: detail.id, content: '재시도 문항', sequence: 1, characterLimit: null, answer: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt }
+  coverLetterApi.createCoverLetterQuestion.mockResolvedValue(createdQuestion)
+  coverLetterApi.upsertCoverLetterAnswer.mockRejectedValueOnce({ apiError: { message: '답변 저장 오류' } })
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '자기소개서 문항 추가' }))
+  fireEvent.change(screen.getByLabelText('문항'), { target: { value: '재시도 문항' } })
+  fireEvent.change(screen.getByLabelText('답변 내용'), { target: { value: '실패 답변' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  expect(await screen.findByRole('alert')).toHaveTextContent('답변 저장 오류')
+  expect(screen.getByLabelText('답변 내용')).toHaveValue('실패 답변')
+  expect(coverLetterApi.createCoverLetterQuestion).toHaveBeenCalledTimes(1)
+
+  coverLetterApi.upsertCoverLetterAnswer.mockResolvedValueOnce({ id: 'answer-retry', content: '실패 답변', characterCount: 5, status: 'DRAFT', submittedAt: null, createdAt: detail.createdAt, updatedAt: detail.updatedAt })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(coverLetterApi.upsertCoverLetterAnswer).toHaveBeenCalledTimes(2))
+  expect(coverLetterApi.createCoverLetterQuestion).toHaveBeenCalledTimes(1)
+})
+
+it('자기소개서 답변의 20,000 코드 포인트 초과는 전체 저장을 막고 초안에 유지한다', async () => {
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '자기소개서 문항 추가' }))
+  fireEvent.change(screen.getByLabelText('문항'), { target: { value: '긴 답변 문항' } })
+  fireEvent.change(screen.getByLabelText('답변 내용'), { target: { value: '😀'.repeat(20_001) } })
+  expect(screen.getByText('답변은 최대 20,000자까지 작성할 수 있습니다.')).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  expect(await screen.findByRole('alert')).toHaveTextContent('최대 20,000자')
+  expect(coverLetterApi.createCoverLetterQuestion).toHaveBeenCalledTimes(1)
+  expect(coverLetterApi.upsertCoverLetterAnswer).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('답변 내용')).toHaveValue('😀'.repeat(20_001))
+})
+
+it('전체 저장으로 제출 파일과 채용공고 자료의 수정·업로드·삭제를 순서대로 반영한다', async () => {
+  const deleteFile = { ...storedFile, id: 'file-delete', originalFileName: '삭제.pdf' }
+  const deleteAttachment = { ...storedAttachment, id: 'attachment-delete', originalFileName: '삭제.png' }
+  submissionFileApi.listSubmissionFiles.mockResolvedValue([storedFile, deleteFile])
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([storedAttachment, deleteAttachment])
+  submissionFileApi.updateSubmissionFile.mockResolvedValue({ ...storedFile, fileType: 'CERTIFICATE' })
+  submissionFileApi.deleteSubmissionFile.mockResolvedValue(undefined)
+  attachmentApi.updateJobPostingAttachment.mockResolvedValue({ ...storedAttachment, description: '수정 설명' })
+  attachmentApi.deleteJobPostingAttachment.mockResolvedValue(undefined)
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+
+  fireEvent.change(screen.getAllByLabelText('제출 문서 유형')[0], { target: { value: 'CERTIFICATE' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[1])
+  fireEvent.change(screen.getByLabelText('제출 파일 추가'), { target: { files: [new File(['new'], '경력.pdf', { type: 'application/pdf' })] } })
+  fireEvent.change(screen.getAllByLabelText('첨부파일 유형')[0], { target: { value: 'OTHER' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[2])
+  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), { target: { files: [new File(['pdf'], '공고.pdf', { type: 'application/pdf' })] } })
+  expect(submissionFileApi.uploadSubmissionFile).not.toHaveBeenCalled()
+  expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+
+  await waitFor(() => expect(submissionFileApi.updateSubmissionFile).toHaveBeenCalledWith(expect.objectContaining({ fileId: storedFile.id })))
+  expect(submissionFileApi.uploadSubmissionFile).toHaveBeenCalledWith(expect.objectContaining({ applicationId: detail.id }))
+  expect(submissionFileApi.deleteSubmissionFile).toHaveBeenCalledWith({ applicationId: detail.id, fileId: deleteFile.id })
+  expect(attachmentApi.updateJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: storedAttachment.id }))
+  expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ jobPostingId: posting.id }))
+  expect(attachmentApi.deleteJobPostingAttachment).toHaveBeenCalledWith({ jobPostingId: posting.id, attachmentId: deleteAttachment.id })
+  expect(submissionFileApi.updateSubmissionFile.mock.invocationCallOrder[0]).toBeLessThan(submissionFileApi.uploadSubmissionFile.mock.invocationCallOrder[0])
+  expect(submissionFileApi.uploadSubmissionFile.mock.invocationCallOrder[0]).toBeLessThan(submissionFileApi.deleteSubmissionFile.mock.invocationCallOrder[0])
+})
+
+it('일부 파일 업로드 실패 후 성공 항목은 중복 업로드하지 않고 실패 초안을 재시도한다', async () => {
+  let attempts = 0
+  submissionFileApi.uploadSubmissionFile.mockImplementation(({ file }: { file: File }) => {
+    attempts += 1
+    if (file.name === '실패.pdf' && attempts < 3) return Promise.reject({ apiError: { message: '업로드 실패' } })
+    return Promise.resolve({ ...storedFile, id: `saved-${file.name}`, originalFileName: file.name, fileSize: file.size })
+  })
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('제출 파일 추가'), { target: { files: [new File(['a'], '성공.pdf', { type: 'application/pdf' }), new File(['b'], '실패.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  expect(await screen.findByText("제출 파일 '실패.pdf' 저장 실패: 업로드 실패")).toBeInTheDocument()
+  expect(screen.getByText('실패.pdf')).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(submissionFileApi.uploadSubmissionFile).toHaveBeenCalledTimes(3))
+  expect(submissionFileApi.uploadSubmissionFile.mock.calls.filter(([input]) => input.file.name === '성공.pdf')).toHaveLength(1)
+})
+
+it('붙여넣은 이미지를 로컬 미리보기로 유지하고 제거·취소 때 Object URL을 해제한다', async () => {
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  const zone = screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역')
+  const image = new File(['png'], 'clipboard.png', { type: 'image/png' })
+  fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
+  expect(screen.getByRole('img', { name: /채용공고_캡처_/ })).toHaveAttribute('src', 'blob:preview')
+  expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '신규 첨부자료 제거' }))
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+  fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+  expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
+})
+
+it('신규 첨부자료가 남은 채 상세 화면을 닫으면 Object URL을 해제한다', async () => {
+  const view = renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), {
+    target: { files: [new File(['png'], '종료.png', { type: 'image/png' })] },
+  })
+  expect(screen.getByRole('img', { name: '종료.png' })).toHaveAttribute('src', 'blob:preview')
+  view.unmount()
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+})
+
+it('첨부자료 일부 업로드 실패 후 성공 이미지는 중복 업로드하지 않고 실패 PDF를 유지한다', async () => {
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file }: { file: File }) => file.name === '실패.pdf'
+    ? Promise.reject({ apiError: { message: 'PDF 업로드 실패' } })
+    : Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size }))
+  renderRoutes(`/applications/${detail.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), { target: { files: [new File(['png'], '성공.png', { type: 'image/png' }), new File(['pdf'], '실패.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  expect(await screen.findByText("채용공고 자료 '실패.pdf' 저장 실패: PDF 업로드 실패")).toBeInTheDocument()
+  expect(screen.getByText('실패.pdf')).toBeInTheDocument()
+  expect(screen.getByLabelText('실패.pdf PDF 미리보기')).toHaveAttribute('data', 'blob:preview')
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file }: { file: File }) => Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size }))
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+  await waitFor(() => expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledTimes(3))
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.filter(([input]) => input.file.name === '성공.png')).toHaveLength(1)
 })

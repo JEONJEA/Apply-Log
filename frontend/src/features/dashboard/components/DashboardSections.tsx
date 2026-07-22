@@ -7,6 +7,7 @@ import {
   employmentTypeLabel,
 } from '../../applications/labels'
 import { stageStatusLabel } from '../../recruitment-stages/labels'
+import type { RecentApplicationVisit } from '../../applications/recent'
 import type {
   ApplicationStatusCount,
   DashboardSummary as DashboardSummaryValue,
@@ -136,15 +137,15 @@ export function UpcomingStages({ stages }: { stages: UpcomingStage[] }) {
   )
 }
 
-export function RecentApplications({ applications }: { applications: RecentApplication[] }) {
+export function RecentApplications({ applications, title = '최근 수정한 지원 기록' }: { applications: RecentApplication[]; title?: string }) {
   return (
     <section className="panel dashboard-section dashboard-recent" aria-labelledby="recent-application-heading">
       <div className="section-heading-row">
-        <h2 id="recent-application-heading">최근 지원 기록</h2>
+        <h2 id="recent-application-heading">{title}</h2>
         <Link to="/applications">전체 보기</Link>
       </div>
       {applications.length === 0 ? (
-        <div className="empty-state"><p>등록된 지원 기록이 없습니다.</p><Link to="/applications/new">새 지원 등록</Link></div>
+        <div className="empty-state"><p>{title === '진행 중인 지원' ? '진행 중인 지원 기록이 없습니다.' : '등록된 지원 기록이 없습니다.'}</p><Link to="/applications/new">새 지원 등록</Link></div>
       ) : (
         <ul className="dashboard-list">
           {applications.map((application) => (
@@ -160,6 +161,21 @@ export function RecentApplications({ applications }: { applications: RecentAppli
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+export function RecentViewedApplications({ applications }: { applications: RecentApplicationVisit[] }) {
+  if (applications.length === 0) return null
+  return (
+    <section className="panel dashboard-section" aria-labelledby="recent-viewed-heading">
+      <h2 id="recent-viewed-heading">최근 본 기록</h2>
+      <ul className="dashboard-list">
+        {applications.map((application) => <li key={application.id}>
+          <strong>{application.title}</strong>
+          <Link to={`/applications/${application.id}`}>{application.subtitle ?? '지원 상세 보기'}</Link>
+        </li>)}
+      </ul>
     </section>
   )
 }

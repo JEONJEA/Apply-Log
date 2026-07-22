@@ -5,16 +5,18 @@ import type { JobPostingAttachment } from '../types'
 
 const isImage = (contentType: string) => ['image/png', 'image/jpeg', 'image/webp'].includes(contentType)
 
-export function AttachmentPreview({ jobPostingId, file }: { jobPostingId: string; file: JobPostingAttachment }) {
+export function AttachmentPreview({ jobPostingId, file, localUrl }: { jobPostingId?: string; file: Pick<JobPostingAttachment, 'id' | 'contentType' | 'originalFileName'>; localUrl?: string }) {
   const supported = isImage(file.contentType) || file.contentType === 'application/pdf'
-  const [url, setUrl] = useState<string | null>(null)
+  const [url, setUrl] = useState<string | null>(localUrl ?? null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(supported)
+  const [loading, setLoading] = useState(supported && !localUrl)
   const [expanded, setExpanded] = useState(false)
   const closeButton = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     if (!supported) return
+    if (localUrl) { setUrl(localUrl); setLoading(false); setError(null); return }
+    if (!jobPostingId) { setLoading(false); setError('미리보기를 표시할 수 없습니다.'); return }
     let active = true
     let objectUrl: string | null = null
     setLoading(true)
@@ -30,7 +32,7 @@ export function AttachmentPreview({ jobPostingId, file }: { jobPostingId: string
       active = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [file.id, jobPostingId, supported])
+  }, [file.id, jobPostingId, localUrl, supported])
 
   useEffect(() => {
     if (!expanded) return

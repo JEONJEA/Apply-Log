@@ -263,6 +263,8 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 `description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다. 미리보기는 PNG, JPEG, WEBP, PDF, TXT만 허용하고 같은 소유권 검증 후 원본 `Content-Type`, `Content-Length`, `Content-Disposition: inline`을 반환한다. 미지원 MIME은 `400`, 실제 파일 누락은 공통 저장소 오류로 처리한다.
 
+지원 상세의 전체 수정 UI는 별도 통합 API 없이 위 API를 조합한다. 변경된 기존 자료만 PATCH하고 신규 로컬 `File`만 POST한 뒤 삭제 예정 자료만 DELETE한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 사용하므로 일부 실패 재시도에서 성공한 파일을 중복 업로드하지 않는다.
+
 ## 8. 지원 기록 API
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
@@ -285,6 +287,9 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "appliedAt": "2026-07-15T14:30:00+09:00",
   "employmentType": "FULL_TIME",
   "status": "APPLIED",
+  "recruitmentStartAt": "2026-07-01T00:00:00Z",
+  "recruitmentDeadlineAt": "2026-07-31T09:00:00Z",
+  "nextStage": { "stageId": "931df180-772a-44c6-b4bd-ef82ee0a82d3", "name": "1차 면접", "scheduledAt": "2026-08-12T05:00:00Z", "status": "PENDING" },
   "memo": "채용 사이트로 제출"
 }
 ```
@@ -311,7 +316,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-상세는 `id`, `jobPosting: { id, companyId, companyName, title, position }`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`, `createdAt`, `updatedAt`을 반환한다. 목록의 평면 `jobPostingId`, `companyId`, `companyName`, `jobPostingTitle`, `position` 대신 `jobPosting` 요약 객체를 사용한다. `appliedAt`과 `memo`는 `null` 가능이며 원문, 전형, 자기소개서와 파일은 포함하지 않는다. 수정 요청에서는 `jobPostingId`를 변경할 수 없고 위 가변 필드 중 하나 이상을 보내야 한다.
+상세는 `id`, `jobPosting: { id, companyId, companyName, title, position }`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`, `createdAt`, `updatedAt`을 반환한다. 목록은 평면 공고 정보와 `recruitmentStartAt`, `recruitmentDeadlineAt`, 선택 `nextStage`를 반환한다. `nextStage`는 미래 `scheduledAt`이 있고 `FAILED`·`SKIPPED`가 아닌 단계 중 가장 가까운 하나이며, 목록의 현재 페이지 지원 ID들을 한 번에 조회해 채운다. `appliedAt`과 `memo`는 `null` 가능이며 원문, 전형, 자기소개서와 파일은 포함하지 않는다. 수정 요청에서는 `jobPostingId`를 변경할 수 없고 위 가변 필드 중 하나 이상을 보내야 한다.
 
 ## 9. 전형 단계 API
 
@@ -430,6 +435,8 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 ```
 
 `description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 경로는 반환하지 않는다. URL의 파일 소속이 다르거나 부모 지원 기록을 소유하지 않으면 `404`다. 다운로드 헤더 규칙은 채용공고 첨부파일과 같다.
+
+지원 상세의 전체 수정 UI는 변경된 기존 파일만 PATCH하고 신규 로컬 `File`만 POST한 뒤 삭제 예정 파일만 DELETE한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 전환하며, 파일별 실패가 발생해도 성공 기준선과 실패한 로컬 입력을 함께 유지해 안전하게 재시도한다. 이는 프론트엔드 저장 조합 규칙이며 REST 계약 변경은 아니다.
 
 두 파일 API는 요청 Content-Type·확장자·Apache Tika 실제 내용 탐지를 대조하고 실행·스크립트 유형을 차단한다. ZIP 기반 DOCX·PPTX·XLSX·HWPX는 내부 디렉터리·메타 파일 표식도 확인하고 HWP/HWPX의 OLE·ZIP 컨테이너 MIME 예외는 보수적으로 허용한다. 파일은 `FILE_STORAGE_ROOT` 아래 서버 생성 UUID 경로에 저장하며, 저장 실패 시 DB 행을 만들지 않고 DB 실패 시 파일을 보상 삭제한다. 실제 파일 삭제 실패는 메타데이터 및 부모 삭제를 중단한다.
 
