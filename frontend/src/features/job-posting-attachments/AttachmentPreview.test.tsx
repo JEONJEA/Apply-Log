@@ -43,7 +43,11 @@ it('PDF Blob을 화면 안의 object 미리보기로 표시한다', async () => 
 it('붙여넣은 이미지를 자동 파일명의 File로 변환하고 텍스트 항목은 무시한다', async () => {
   const onFiles = vi.fn()
   render(<ClipboardImagePasteZone onFiles={onFiles} />)
-  const zone = screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역')
+  const zone = screen.getByLabelText('캡처 이미지 붙여넣기')
+  expect(zone.tagName).toBe('BUTTON')
+  expect(zone).toHaveAttribute('type', 'button')
+  zone.focus()
+  expect(zone).toHaveFocus()
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'string', type: 'text/plain', getAsFile: () => null }] } })
   expect(onFiles).not.toHaveBeenCalled()
   const source = new File(['png'], 'clipboard.png', { type: 'image/png' })

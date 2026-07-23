@@ -139,7 +139,7 @@ features/applications/
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 
-지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 localStorage에 보조적으로 저장한다.
+지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 `applylog:recent-applications:{userId}` localStorage 키에 ID와 조회 시각만 저장한다. 대시보드는 각 ID를 상세 API로 재조회해 소유권이 확인된 응답의 표시 정보만 렌더링하고 실패 항목과 이전 공용 키를 제거한다.
 
 대시보드는 `features/dashboard`의 타입, API, Query 훅과 섹션 컴포넌트를 조합한다. `GET /dashboard`를 한 번 호출하며 Application, JobPosting, RecruitmentStage 생성·수정·삭제 성공 후 `dashboardKeys.all`만 명시적으로 무효화한다. 상태 라벨은 `features/applications/labels`, 전형 라벨은 `features/recruitment-stages/labels`를 재사용한다.
 

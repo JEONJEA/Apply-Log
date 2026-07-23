@@ -167,7 +167,7 @@ it('기업명만 입력하면 빈 선택 섹션을 건너뛰고 최소 지원 �
 it('기본 정보 전에 붙여넣은 공고 캡처의 미리보기를 유지하고 저장한다', async () => {
   renderRoutes('/applications/new')
   const image = new File(['image'], 'clipboard.png', { type: 'image/png' })
-  fireEvent.paste(screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역'), { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
+  fireEvent.paste(screen.getByLabelText('캡처 이미지 붙여넣기'), { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
   expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:preview')
   fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '캡처 기업' } })
   fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
@@ -198,7 +198,7 @@ it('기업명과 자기소개서 또는 전형만 입력해 각각 저장한다'
 it('모든 항목을 입력하고 작성 순서와 무관하게 순차 저장한다', async () => {
   renderRoutes('/applications/new')
   const submission = new File(['resume'], 'resume.pdf', { type: 'application/pdf' })
-  fireEvent.change(screen.getByLabelText('제출 파일 선택'), { target: { files: [submission] } })
+  fireEvent.change(screen.getByLabelText('제출 파일 추가'), { target: { files: [submission] } })
   fireEvent.change(screen.getByLabelText('전형 1 단계명'), { target: { value: '면접' } })
   fireEvent.change(screen.getByLabelText('자기소개서 1 문항'), { target: { value: '문항' } })
   fireEvent.change(screen.getByLabelText('자기소개서 1 답변'), { target: { value: '답변' } })
@@ -260,7 +260,49 @@ it('상세 화면은 단일 전체 수정 모드에서 지원·공고·신규 �
   expect(applicationApi.updateApplication).toHaveBeenCalledWith(expect.objectContaining({ id: detail.id }))
   expect(stageApi.createRecruitmentStage).toHaveBeenCalledWith(expect.objectContaining({ applicationId: detail.id }))
   expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
+  expect(screen.queryByText('지원 정보 저장 완료')).not.toBeInTheDocument()
+  expect(screen.queryByText('채용공고 정보 저장 완료')).not.toBeInTheDocument()
+  expect(screen.queryByText('전형 절차 저장 완료')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '전체 수정' })).toBeInTheDocument()
+})
+
+it('전체 저장 후 전형 목록을 다시 조회하면 새 전형을 상세 화면에 표시한다', async () => {
+  const created = {
+    id: 'stage-created', applicationId: detail.id, name: '서류 전형', sequence: 1,
+    scheduledAt: null, completedAt: null, status: 'PENDING' as const, memo: null,
+    createdAt: '2026-07-23T00:00:00Z', updatedAt: '2026-07-23T00:00:00Z',
+  }
+  stageApi.createRecruitmentStage.mockResolvedValue(created)
+  stageApi.listRecruitmentStages
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([created])
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '전형 절차 추가' }))
+  fireEvent.change(screen.getByLabelText('단계명'), { target: { value: created.name } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+
+  expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
+  expect(await screen.findByText(/1\. 서류 전형/)).toBeInTheDocument()
+  expect(stageApi.listRecruitmentStages).toHaveBeenCalledTimes(2)
+})
+
+it('전형 생성 성공 응답을 저장 직후 상세 목록 캐시에도 반영한다', async () => {
+  const created = {
+    id: 'stage-created', applicationId: detail.id, name: '서류 전형', sequence: 1,
+    scheduledAt: null, completedAt: null, status: 'PENDING' as const, memo: null,
+    createdAt: '2026-07-23T00:00:00Z', updatedAt: '2026-07-23T00:00:00Z',
+  }
+  stageApi.createRecruitmentStage.mockResolvedValue(created)
+  renderRoutes(`/applications/${detail.id}`)
+
+  fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
+  fireEvent.click(screen.getByRole('button', { name: '전형 절차 추가' }))
+  fireEvent.change(screen.getByLabelText('단계명'), { target: { value: created.name } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+
+  expect(await screen.findByText(/1\. 서류 전형/)).toBeInTheDocument()
 })
 
 it('기존 전형 수정·삭제 예정과 신규 전형 삭제는 전체 저장 전 서버에 반영하지 않는다', async () => {
@@ -314,6 +356,7 @@ it('부분 실패에서는 수정 모드와 실패한 전형 입력을 유지하
   fireEvent.change(screen.getByLabelText('단계명'), { target: { value: '재시도 전형' } })
   fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
   expect(await screen.findByRole('alert')).toHaveTextContent('순서가 중복되었습니다.')
+  expect(screen.queryByText(/저장 완료/)).not.toBeInTheDocument()
   expect(screen.getByLabelText('단계명')).toHaveValue('재시도 전형')
   expect(screen.getAllByRole('button', { name: '전체 저장' })).toHaveLength(2)
 
@@ -446,7 +489,7 @@ it('일부 파일 업로드 실패 후 성공 항목은 중복 업로드하지 �
 it('붙여넣은 이미지를 로컬 미리보기로 유지하고 제거·취소 때 Object URL을 해제한다', async () => {
   renderRoutes(`/applications/${detail.id}`)
   fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
-  const zone = screen.getByLabelText('채용공고 캡처 이미지 붙여넣기 영역')
+  const zone = screen.getByLabelText('캡처 이미지 붙여넣기')
   const image = new File(['png'], 'clipboard.png', { type: 'image/png' })
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
   expect(screen.getByRole('img', { name: /채용공고_캡처_/ })).toHaveAttribute('src', 'blob:preview')

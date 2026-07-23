@@ -163,8 +163,8 @@ export function ApplicationCreatePage() {
       <button type="button" className="secondary" onClick={() => setCovers((items) => [...items, newCover()])}>문항 추가</button>
     </WorkspaceSection>
 
-    <WorkspaceSection title="제출 파일" open><DraftFileQueue label="제출 파일 선택" accept=".pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" files={submissionFiles} onChange={setSubmissionFiles} /></WorkspaceSection>
-    <WorkspaceSection title="채용공고 자료" open><DraftFileQueue label="채용공고 자료 선택" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" files={postingFiles} onChange={setPostingFiles} pasteImages /></WorkspaceSection>
+    <WorkspaceSection title="제출 파일" open><DraftFileQueue label="제출 파일 추가" accept=".pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" files={submissionFiles} onChange={setSubmissionFiles} /></WorkspaceSection>
+    <WorkspaceSection title="채용공고 자료" open><DraftFileQueue label="채용공고 자료 추가" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" files={postingFiles} onChange={setPostingFiles} pasteImages /></WorkspaceSection>
 
     {error && <p role="alert" className="form-error workspace-feedback">{error}</p>}
     {feedback && <p role="status" className="success-message workspace-feedback">{feedback}</p>}

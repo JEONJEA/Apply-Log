@@ -184,15 +184,15 @@ export function useApplicationEditor(input: {
 
   const save = async () => {
     if (!application || !baseline) return false
-    const messages: string[] = []
     const failures: string[] = []
     let nextBaseline: Baseline = { ...baseline, stages: { ...baseline.stages }, questions: { ...baseline.questions }, files: { ...baseline.files }, attachments: { ...baseline.attachments } }
     let nextStages = stages
     let nextQuestions = questions
     let nextFiles = files
     let nextAttachments = attachments
+    const createdStages: RecruitmentStage[] = []
     const run = async <T,>(label: string, action: () => Promise<T>, onSuccess: (value: T) => void) => {
-      try { const value = await action(); onSuccess(value); messages.push(`${label} 저장 완료`); return true }
+      try { const value = await action(); onSuccess(value); return true }
       catch (error) { failures.push(`${label} 저장 실패: ${getApiError(error)?.message ?? '요청을 완료하지 못했습니다.'}`); return false }
     }
 
@@ -200,7 +200,11 @@ export function useApplicationEditor(input: {
     if (baseline.application !== JSON.stringify(applicationInput(application))) await run('지원 정보', () => updateApplication({ id: application.id, input: applicationInput(application) }), () => { nextBaseline = { ...nextBaseline, application: JSON.stringify(applicationInput(application)) } })
 
     for (const stage of stages.filter((item) => item.serverId && !item.deleted && baseline.stages[item.serverId] !== encodeStage(item))) await run('전형 절차', () => updateRecruitmentStage({ applicationId: application.id, stageId: stage.serverId!, input: stageInput(stage) }), () => { nextBaseline.stages[stage.serverId!] = encodeStage(stage) })
-    for (const stage of stages.filter((item) => !item.serverId && !item.deleted && item.name.trim())) await run('전형 절차', () => createRecruitmentStage({ applicationId: application.id, input: { ...stageInput(stage), name: stage.name.trim() } }), (created) => { nextStages = nextStages.map((item) => item.key === stage.key ? { ...item, serverId: created.id, name: created.name } : item); nextBaseline.stages[created.id] = encodeStage({ ...stage, name: created.name }) })
+    for (const stage of stages.filter((item) => !item.serverId && !item.deleted && item.name.trim())) await run('전형 절차', () => createRecruitmentStage({ applicationId: application.id, input: { ...stageInput(stage), name: stage.name.trim() } }), (created) => {
+      nextStages = nextStages.map((item) => item.key === stage.key ? { ...item, serverId: created.id, name: created.name } : item)
+      nextBaseline.stages[created.id] = encodeStage({ ...stage, name: created.name })
+      createdStages.push(created)
+    })
     for (const stage of stages.filter((item) => item.serverId && item.deleted)) await run('전형 절차', () => deleteRecruitmentStage({ applicationId: application.id, stageId: stage.serverId! }), () => { nextStages = nextStages.filter((item) => item.key !== stage.key); delete nextBaseline.stages[stage.serverId!] })
 
     const deletedQuestionSequences = new Set(questions.filter((item) => item.serverId && item.deleted).map((item) => baseline.questions[item.serverId!]?.question).filter(Boolean).map((encoded) => JSON.parse(encoded!).sequence as number))
@@ -266,7 +270,7 @@ export function useApplicationEditor(input: {
     setFiles(nextFiles)
     setAttachments(nextAttachments)
     setBaseline(nextBaseline)
-    if (failures.length) { setResults([...messages, ...failures]); return false }
+    if (failures.length) { setResults(failures); return false }
     await Promise.all([
       client.invalidateQueries({ queryKey: applicationKeys.all }),
       client.invalidateQueries({ queryKey: posting ? jobPostingKeys.detail(posting.id) : jobPostingKeys.all }),
@@ -276,7 +280,8 @@ export function useApplicationEditor(input: {
       ...(posting ? [client.invalidateQueries({ queryKey: attachmentKeys.list(posting.id) })] : []),
       client.invalidateQueries({ queryKey: dashboardKeys.all }),
     ])
-    setResults([...messages, '지원 기록이 저장되었습니다.'])
+    if (createdStages.length) client.setQueryData<RecruitmentStage[]>(recruitmentStageKeys.list(application.id), (current) => [...(current ?? []).filter((item) => !createdStages.some((created) => created.id === item.id)), ...createdStages].sort((left, right) => left.sequence - right.sequence))
+    setResults(['지원 기록이 저장되었습니다.'])
     setEditing(false)
     return true
   }

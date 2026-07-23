@@ -10,11 +10,12 @@ export const applicationKeys = {
   detail: (id: string) => [...applicationKeys.all, 'detail', id] as const,
 }
 
-export function useApplicationsQuery(params: ApplicationListParams) {
+export function useApplicationsQuery(params: ApplicationListParams, enabled = true) {
   return useQuery({
     queryKey: applicationKeys.list(params),
     queryFn: () => listApplications(params),
     placeholderData: (previousData) => previousData,
+    enabled,
   })
 }
 

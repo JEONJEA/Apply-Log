@@ -8,12 +8,14 @@ import { JobPostingDetailPage } from './JobPostingDetailPage'
 
 const companyApi = vi.hoisted(() => ({ listCompanies: vi.fn(), getCompany: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn(), deleteCompany: vi.fn() }))
 const postingApi = vi.hoisted(() => ({ listJobPostings: vi.fn(), getJobPosting: vi.fn(), createJobPosting: vi.fn(), updateJobPosting: vi.fn(), deleteJobPosting: vi.fn() }))
+const applicationApi = vi.hoisted(() => ({ listApplications: vi.fn() }))
 const attachmentApi = vi.hoisted(() => ({
   listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
   deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(),
 }))
 vi.mock('../features/companies/api', () => companyApi)
 vi.mock('../features/job-postings/api', () => postingApi)
+vi.mock('../features/applications/api', () => applicationApi)
 vi.mock('../features/job-posting-attachments/api', () => attachmentApi)
 vi.mock('../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
 
@@ -21,6 +23,11 @@ const company = { id: 'company-1', name: 'Apply Corp', memo: '지원 예정', cr
 const posting = { id: 'posting-1', companyId: company.id, companyName: company.name, title: '백엔드 채용', position: 'Backend',
   recruitmentStartAt: '2026-07-01T00:00:00Z', recruitmentDeadlineAt: '2026-07-31T09:00:00Z', sourceUrl: 'https://example.com/job',
   originalContent: '저장한 공고 원문', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
+const application = { id: 'application-1', jobPostingId: posting.id, companyId: company.id, companyName: company.name,
+  temporaryTitle: null, jobPostingTitle: posting.title, position: posting.position, applicationYear: 2026, half: 'FIRST_HALF' as const,
+  employmentType: 'FULL_TIME' as const, appliedAt: '2026-07-10T00:00:00Z', status: 'APPLIED' as const,
+  recruitmentStartAt: posting.recruitmentStartAt, recruitmentDeadlineAt: posting.recruitmentDeadlineAt, nextStage: null,
+  createdAt: posting.createdAt, updatedAt: posting.updatedAt }
 const page = <T,>(content: T[]) => ({ content, page: 0, size: 20, totalElements: content.length, totalPages: content.length ? 1 : 0, first: true, last: true })
 
 function LocationProbe() {
@@ -33,6 +40,7 @@ function renderAt(path: string, element: React.ReactNode) {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/companies" element={<>{element}<LocationProbe /></>} /><Route path="/companies/:companyId" element={<>{element}<LocationProbe /></>} />
     <Route path="/job-postings/:jobPostingId" element={<>{element}<LocationProbe /></>} />
+    <Route path="/applications/:applicationId" element={<><h1>지원 상세</h1><LocationProbe /></>} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -42,6 +50,7 @@ function renderPageFlow(path: string) {
     <Route path="/companies" element={<CompaniesPage />} />
     <Route path="/companies/:companyId" element={<CompanyDetailPage />} />
     <Route path="/job-postings/:jobPostingId" element={<JobPostingDetailPage />} />
+    <Route path="/applications/:applicationId" element={<h1>지원 상세</h1>} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -51,6 +60,7 @@ beforeEach(() => {
   companyApi.getCompany.mockResolvedValue(company)
   postingApi.listJobPostings.mockResolvedValue(page([posting]))
   postingApi.getJobPosting.mockResolvedValue(posting)
+  applicationApi.listApplications.mockResolvedValue(page([application]))
   attachmentApi.listJobPostingAttachments.mockResolvedValue([])
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
@@ -152,6 +162,16 @@ it('기업 상세와 해당 기업의 채용공고 목록을 표시한다', asyn
   expect(screen.getByText(company.memo)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /기업 목록/ })).toHaveAttribute('href', '/companies')
   expect(screen.getByRole('link', { name: posting.title })).toHaveAttribute('href', `/job-postings/${posting.id}`)
+})
+
+it('기업 상세에서 기업 정보와 지원 상세 링크를 구분해 제공한다', async () => {
+  renderAt(`/companies/${company.id}`, <CompanyDetailPage />)
+  expect(await screen.findByRole('heading', { name: '지원 기록' })).toBeInTheDocument()
+  const detailLink = await screen.findByRole('link', { name: '지원 상세 보기' })
+  expect(screen.getByText(/Backend · 지원 완료/)).toBeInTheDocument()
+  expect(detailLink).toHaveAttribute('href', `/applications/${application.id}`)
+  fireEvent.click(detailLink)
+  expect(await screen.findByRole('heading', { name: '지원 상세' })).toBeInTheDocument()
 })
 
 it('채용공고 폼의 필수값과 잘못된 모집 기간을 검증한다', async () => {

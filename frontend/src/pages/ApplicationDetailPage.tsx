@@ -15,6 +15,7 @@ import { stageStatusLabel, stageStatusOptions } from '../features/recruitment-st
 import { SubmissionFilesSection } from '../features/submission-files/components/SubmissionFilesSection'
 import { useSubmissionFilesQuery } from '../features/submission-files/hooks'
 import { rememberApplicationVisit } from '../features/applications/recent'
+import { useCurrentUserQuery } from '../features/auth/hooks'
 
 const localDate = (value: string | null) => value ? new Date(value).toLocaleString('ko-KR') : '미입력'
 const inputDate = (value: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
@@ -24,13 +25,14 @@ export function ApplicationDetailPage() {
   const { applicationId = '' } = useParams(); const navigate = useNavigate()
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const application = useApplicationQuery(applicationId); const value = application.data
+  const currentUser = useCurrentUserQuery()
   const posting = useJobPostingQuery(value?.jobPosting?.id ?? ''); const stages = useRecruitmentStagesQuery(applicationId)
   const coverLetters = useCoverLetterQuestionsQuery(applicationId)
   const submissionFiles = useSubmissionFilesQuery(applicationId)
   const attachments = useJobPostingAttachmentsQuery(value?.jobPosting?.id ?? '')
   const remove = useDeleteApplicationMutation()
   const editor = useApplicationEditor({ application: value, posting: posting.data, stages: stages.data ?? [], questions: coverLetters.data ?? [], files: submissionFiles.data ?? [], attachments: attachments.data ?? [] })
-  useEffect(() => { if (value) rememberApplicationVisit(value) }, [value])
+  useEffect(() => { if (value && currentUser.data) rememberApplicationVisit(currentUser.data.id, value) }, [currentUser.data, value])
   if (application.isPending || stages.isPending || coverLetters.isPending || submissionFiles.isPending || (value?.jobPosting && (posting.isPending || attachments.isPending))) return <p role="status">지원 기록을 불러오는 중입니다.</p>
   if (application.isError || !value) return <p role="alert">{getApiError(application.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>
   const cancel = () => { if (editor.dirty && !window.confirm('저장하지 않은 변경사항이 있습니다. 취소하시겠습니까?')) return; editor.cancel() }

@@ -10,6 +10,13 @@ export function SignupPage() {
   const navigate = useNavigate()
   const signup = useSignupMutation()
   const form = useForm<SignupFormValues>({ resolver: zodResolver(signupSchema) })
+  const password = form.watch('password') ?? ''
+  const passwordRules = [
+    { label: '8자 이상', met: password.length >= 8 },
+    { label: '72자 이하', met: password.length <= 72 },
+    { label: '영문 1자 이상 포함', met: /[A-Za-z]/.test(password) },
+    { label: '숫자 1자 이상 포함', met: /\d/.test(password) },
+  ]
   const signupApiError = getApiError(signup.error)
   const showGeneralError = signup.isError
     && signupApiError?.code !== 'DUPLICATE_EMAIL'
@@ -37,6 +44,11 @@ export function SignupPage() {
         {form.formState.errors.email && <p className="field-error">{form.formState.errors.email.message}</p>}
         <label htmlFor="signup-password">비밀번호</label>
         <input id="signup-password" type="password" autoComplete="new-password" {...form.register('password')} />
+        <ul className="password-requirements" aria-label="비밀번호 조건">
+          {passwordRules.map((rule) => <li key={rule.label} className={rule.met ? 'requirement-met' : 'requirement-unmet'}>
+            <span aria-hidden="true">{rule.met ? '✓' : '○'}</span> {rule.label} — {rule.met ? '충족' : '미충족'}
+          </li>)}
+        </ul>
         {form.formState.errors.password && <p className="field-error">{form.formState.errors.password.message}</p>}
         <label htmlFor="signup-password-confirm">비밀번호 확인</label>
         <input id="signup-password-confirm" type="password" autoComplete="new-password" {...form.register('passwordConfirm')} />

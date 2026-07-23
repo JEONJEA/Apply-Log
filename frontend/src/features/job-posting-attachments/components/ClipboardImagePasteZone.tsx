@@ -8,7 +8,7 @@ export function pastedFileName(type: string, now = new Date()) {
 }
 
 export function ClipboardImagePasteZone({ onFiles }: { onFiles: (files: File[]) => void }) {
-  const paste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+  const paste = (event: React.ClipboardEvent<HTMLButtonElement>) => {
     const files: File[] = []
     for (const item of Array.from(event.clipboardData.items)) {
       if (item.kind !== 'file' || !imageTypes.has(item.type)) continue
@@ -17,5 +17,5 @@ export function ClipboardImagePasteZone({ onFiles }: { onFiles: (files: File[]) 
     }
     if (files.length) { event.preventDefault(); onFiles(files) }
   }
-  return <div className="clipboard-paste-zone" tabIndex={0} onPaste={paste} aria-label="채용공고 캡처 이미지 붙여넣기 영역">채용공고 캡처 이미지를 여기에 붙여넣으세요. Ctrl+V</div>
+  return <button type="button" className="clipboard-paste-zone" onPaste={paste} aria-label="캡처 이미지 붙여넣기">📋 캡처 이미지 붙여넣기 (Ctrl+V)</button>
 }

@@ -88,6 +88,23 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void signupValidatesPracticalEmailFormat() throws Exception {
+        for (String invalid : new String[]{"asd", "asd@", "@asd.com", "asd@asd", "asd@.com", "asd@asd.",
+                "asd asd@asd.com"}) {
+            mockMvc.perform(post("/api/v1/auth/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "email", invalid, "password", "password123"))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("email"))
+                    .andExpect(jsonPath("$.fieldErrors[0].reason").value("올바른 이메일 형식을 입력해 주세요."));
+        }
+
+        signup("user.name@example.co.kr", "password123");
+        signup("user+test@example.com", "password123");
+    }
+
+    @Test
     void signupRejectsPasswordsOutsidePolicy() throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)

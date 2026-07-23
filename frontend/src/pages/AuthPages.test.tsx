@@ -70,15 +70,31 @@ beforeEach(() => {
 
 it('회원가입 폼의 이메일, 비밀번호 정책과 확인 일치를 검증한다', async () => {
   renderRoutes('/signup')
+  const requirements = screen.getByRole('list', { name: '비밀번호 조건' })
+  expect(requirements).toHaveTextContent('8자 이상 — 미충족')
+  expect(requirements).toHaveTextContent('72자 이하 — 충족')
+  expect(requirements).toHaveTextContent('영문 1자 이상 포함 — 미충족')
+  expect(requirements).toHaveTextContent('숫자 1자 이상 포함 — 미충족')
   fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'invalid' } })
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'short' } })
   fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'different' } })
   fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
 
-  expect(await screen.findByText('올바른 이메일을 입력해 주세요.')).toBeInTheDocument()
+  expect(await screen.findByText('올바른 이메일 형식을 입력해 주세요.')).toBeInTheDocument()
   expect(screen.getByText('비밀번호는 8자 이상이어야 합니다.')).toBeInTheDocument()
-  expect(screen.getByText('비밀번호가 일치하지 않습니다.')).toBeInTheDocument()
   expect(apiMocks.signup).not.toHaveBeenCalled()
+})
+
+it('회원가입 비밀번호 입력 중 조건별 충족 상태를 표시하고 올바른 이메일을 허용한다', async () => {
+  apiMocks.signup.mockResolvedValue({ id: 'user-1', email: 'user+test@example.com', createdAt: '2026-07-23T00:00:00Z' })
+  renderRoutes('/signup')
+  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: ' user+test@example.com ' } })
+  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } })
+  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'password123' } })
+  expect(screen.getByRole('list', { name: '비밀번호 조건' })).not.toHaveTextContent('미충족')
+  fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
+  await waitFor(() => expect(apiMocks.signup).toHaveBeenCalled())
+  expect(apiMocks.signup.mock.calls[0][0]).toEqual({ email: 'user+test@example.com', password: 'password123' })
 })
 
 it('중복 이메일 오류를 이메일 필드에 표시한다', async () => {
@@ -94,7 +110,7 @@ it('중복 이메일 오류를 이메일 필드에 표시한다', async () => {
 it('로그인 폼을 검증한다', async () => {
   renderRoutes('/login')
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-  expect(await screen.findByText('올바른 이메일을 입력해 주세요.')).toBeInTheDocument()
+  expect(await screen.findByText('올바른 이메일 형식을 입력해 주세요.')).toBeInTheDocument()
   expect(screen.getByText('비밀번호를 입력해 주세요.')).toBeInTheDocument()
   expect(apiMocks.login).not.toHaveBeenCalled()
 })

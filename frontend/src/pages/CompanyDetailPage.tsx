@@ -5,6 +5,8 @@ import { CompanyForm } from '../features/companies/components/CompanyForm'
 import { useCompanyQuery, useDeleteCompanyMutation, useUpdateCompanyMutation } from '../features/companies/hooks'
 import { JobPostingForm } from '../features/job-postings/components/JobPostingForm'
 import { useCreateJobPostingMutation, useJobPostingsQuery } from '../features/job-postings/hooks'
+import { useApplicationsQuery } from '../features/applications/hooks'
+import { applicationHalfLabel, applicationStatusLabel } from '../features/applications/labels'
 
 export function CompanyDetailPage() {
   const { companyId = '' } = useParams()
@@ -14,6 +16,12 @@ export function CompanyDetailPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const company = useCompanyQuery(companyId)
   const postings = useJobPostingsQuery({ companyId, page: 0, size: 100, sort: 'updatedAt,desc' })
+  const applications = useApplicationsQuery({
+    companyName: company.data?.name,
+    page: 0,
+    size: 100,
+    sort: 'updatedAt,desc',
+  }, Boolean(company.data?.name))
   const update = useUpdateCompanyMutation()
   const remove = useDeleteCompanyMutation()
   const createPosting = useCreateJobPostingMutation()
@@ -50,6 +58,17 @@ export function CompanyDetailPage() {
       <div className="card-list">{postings.data?.content.map((posting) => <article className="item-card" key={posting.id}>
         <h3><Link to={`/job-postings/${posting.id}`}>{posting.title || '공고명 미입력'}</Link></h3><p>{posting.position || '직무 미입력'}</p>
         <p>마감 {posting.recruitmentDeadlineAt ? new Date(posting.recruitmentDeadlineAt).toLocaleString('ko-KR') : '미입력'}</p>
+      </article>)}</div>
+    </div>
+    <div className="panel"><h2>지원 기록</h2>
+      {applications.isPending && <p role="status">지원 기록을 불러오는 중입니다.</p>}
+      {applications.isError && <p role="alert">{getApiError(applications.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>}
+      {applications.data?.content.filter((application) => application.companyId === companyId).length === 0 && <p className="empty-state">이 기업의 지원 기록이 없습니다.</p>}
+      <div className="card-list">{applications.data?.content.filter((application) => application.companyId === companyId).map((application) => <article className="item-card" key={application.id}>
+        <h3>{application.jobPostingTitle ?? application.temporaryTitle ?? '부분 작성 지원 기록'}</h3>
+        <p>{application.position ?? '직무 미입력'} · {application.status ? applicationStatusLabel[application.status] : '상태 미입력'}</p>
+        <p>{application.applicationYear ? `${application.applicationYear}년` : '연도 미입력'} {application.half ? applicationHalfLabel[application.half] : ''} · 지원일 {application.appliedAt ? new Date(application.appliedAt).toLocaleString('ko-KR') : '미입력'}</p>
+        <Link className="link-button" to={`/applications/${application.id}`}>지원 상세 보기</Link>
       </article>)}</div>
     </div>
   </section>

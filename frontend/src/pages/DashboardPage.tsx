@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useCurrentUserQuery } from '../features/auth/hooks'
 import {
   ApplicationStatusOverview,
@@ -15,7 +15,12 @@ import { getRecentApplicationVisits } from '../features/applications/recent'
 export function DashboardPage() {
   const currentUser = useCurrentUserQuery()
   const dashboard = useDashboardQuery()
-  const [recentViewed] = useState(getRecentApplicationVisits)
+  const recentViewed = useQuery({
+    queryKey: ['recent-application-visits', currentUser.data?.id],
+    queryFn: () => getRecentApplicationVisits(currentUser.data!.id),
+    enabled: Boolean(currentUser.data?.id),
+    retry: false,
+  })
 
   if (dashboard.isPending) {
     return <main className="workspace-page dashboard-page"><p role="status">대시보드를 불러오는 중입니다.</p></main>
@@ -47,7 +52,7 @@ export function DashboardPage() {
         <RecentApplications title="진행 중인 지원" applications={value.recentApplications.filter((application) => application.status === 'APPLIED' || application.status === 'IN_PROGRESS')} />
         <UpcomingDeadlines deadlines={value.upcomingDeadlines} />
         <UpcomingStages stages={value.upcomingStages} />
-        <RecentViewedApplications applications={recentViewed} />
+        <RecentViewedApplications applications={recentViewed.data ?? []} />
         <ApplicationStatusOverview counts={value.applicationStatusCounts} />
       </div>
     </main>
