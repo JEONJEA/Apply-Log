@@ -9,6 +9,7 @@ import com.applylog.jobposting.JobPosting;
 import com.applylog.coverletter.CoverLetterQuestion;
 import com.applylog.recruitment.RecruitmentStage;
 import com.applylog.user.User;
+import com.applylog.trash.TrashableEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,15 +27,19 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
+@DynamicUpdate
+@SQLRestriction("deleted_at is null")
 @Table(name = "applications", indexes = {
         @Index(name = "idx_applications_user_updated", columnList = "user_id, updated_at"),
         @Index(name = "idx_applications_user_season_status", columnList = "user_id, application_year, half, status"),
         @Index(name = "idx_applications_user_employment", columnList = "user_id, employment_type"),
         @Index(name = "idx_applications_user_posting", columnList = "user_id, job_posting_id")
 })
-public class Application {
+public class Application extends TrashableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

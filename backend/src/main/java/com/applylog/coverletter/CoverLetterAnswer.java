@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import com.applylog.trash.TrashableEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -19,13 +21,17 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
+@DynamicUpdate
+@SQLRestriction("deleted_at is null")
 @Table(name = "cover_letter_answers",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_cover_letter_answers_question",
                 columnNames = "question_id"))
-public class CoverLetterAnswer {
+public class CoverLetterAnswer extends TrashableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

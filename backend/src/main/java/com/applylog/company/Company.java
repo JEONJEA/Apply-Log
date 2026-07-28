@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.applylog.user.User;
+import com.applylog.trash.TrashableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -16,13 +17,17 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
+@DynamicUpdate
+@SQLRestriction("deleted_at is null")
 @Table(name = "companies", indexes = {
         @Index(name = "idx_companies_user_updated", columnList = "user_id, updated_at"),
         @Index(name = "idx_companies_user_name", columnList = "user_id, name")
 })
-public class Company {
+public class Company extends TrashableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

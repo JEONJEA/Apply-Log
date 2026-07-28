@@ -69,6 +69,11 @@ const postingInput = (posting: JobPostingDetail): JobPostingInput => ({
   recruitmentStartAt: posting.recruitmentStartAt, recruitmentDeadlineAt: posting.recruitmentDeadlineAt,
   sourceUrl: posting.sourceUrl, originalContent: posting.originalContent,
 })
+const postingBasicInput = (posting: JobPostingDetail): Omit<JobPostingInput, 'originalContent'> => ({
+  companyId: posting.companyId, title: posting.title, position: posting.position,
+  recruitmentStartAt: posting.recruitmentStartAt, recruitmentDeadlineAt: posting.recruitmentDeadlineAt,
+  sourceUrl: posting.sourceUrl,
+})
 const questionInput = (question: EditableCoverLetter): CoverLetterQuestionInput => ({
   content: question.content.trim(), sequence: question.sequence, characterLimit: question.characterLimit,
 })
@@ -196,7 +201,35 @@ export function useApplicationEditor(input: {
       catch (error) { failures.push(`${label} 저장 실패: ${getApiError(error)?.message ?? '요청을 완료하지 못했습니다.'}`); return false }
     }
 
-    if (posting && baseline.posting !== JSON.stringify(postingInput(posting))) await run('채용공고 정보', () => updateJobPosting({ id: posting.id, input: postingInput(posting) }), () => { nextBaseline = { ...nextBaseline, posting: JSON.stringify(postingInput(posting)) } })
+    if (posting && baseline.posting) {
+      const previousPosting = JSON.parse(baseline.posting) as JobPostingInput
+      if (JSON.stringify(postingBasicInput(posting)) !== JSON.stringify(postingBasicInput(previousPosting as JobPostingDetail))) {
+        await run('채용공고 정보', () => updateJobPosting({ id: posting.id, input: postingBasicInput(posting) }), () => {
+          nextBaseline = { ...nextBaseline, posting: JSON.stringify({ ...(JSON.parse(nextBaseline.posting!) as JobPostingInput), ...postingBasicInput(posting) }) }
+        })
+      }
+      const normalizedOriginalContent = posting.originalContent?.trim() ? posting.originalContent : null
+      if (previousPosting.originalContent !== normalizedOriginalContent) {
+        await run('채용공고 원본 텍스트', () => updateJobPosting({ id: posting.id, input: { originalContent: normalizedOriginalContent } }), () => {
+          nextBaseline = { ...nextBaseline, posting: JSON.stringify({ ...(JSON.parse(nextBaseline.posting!) as JobPostingInput), originalContent: normalizedOriginalContent }) }
+        })
+      }
+      for (const file of attachments.filter((item) => item.serverId && !item.deleted && baseline.attachments[item.serverId] !== attachmentMetadata(item))) {
+        await run(`채용공고 원본 파일 '${file.originalFileName}'`, () => updateJobPostingAttachment({ jobPostingId: posting.id, attachmentId: file.serverId!, update: { attachmentType: file.attachmentType, description: file.description } }), () => { nextBaseline.attachments[file.serverId!] = attachmentMetadata(file) })
+      }
+      for (const file of attachments.filter((item) => item.isNew && item.file)) {
+        const succeeded = await run(`채용공고 원본 파일 '${file.originalFileName}'`, () => uploadJobPostingAttachment({ jobPostingId: posting.id, file: file.file!, attachmentType: file.attachmentType, description: file.description }), (created) => {
+          revokeUrl(file.previewUrl)
+          const saved = editableAttachment(created)
+          nextAttachments = nextAttachments.map((item) => item.key === file.key ? { ...saved, key: file.key } : item)
+          nextBaseline.attachments[created.id] = attachmentMetadata(saved)
+        })
+        if (!succeeded) nextAttachments = nextAttachments.map((item) => item.key === file.key ? { ...item, error: '업로드에 실패했습니다. 다시 저장해 주세요.' } : item)
+      }
+      for (const file of attachments.filter((item) => item.serverId && item.deleted)) {
+        await run(`채용공고 원본 파일 '${file.originalFileName}'`, () => deleteJobPostingAttachment({ jobPostingId: posting.id, attachmentId: file.serverId! }), () => { nextAttachments = nextAttachments.filter((item) => item.key !== file.key); delete nextBaseline.attachments[file.serverId!] })
+      }
+    }
     if (baseline.application !== JSON.stringify(applicationInput(application))) await run('지원 정보', () => updateApplication({ id: application.id, input: applicationInput(application) }), () => { nextBaseline = { ...nextBaseline, application: JSON.stringify(applicationInput(application)) } })
 
     for (const stage of stages.filter((item) => item.serverId && !item.deleted && baseline.stages[item.serverId] !== encodeStage(item))) await run('전형 절차', () => updateRecruitmentStage({ applicationId: application.id, stageId: stage.serverId!, input: stageInput(stage) }), () => { nextBaseline.stages[stage.serverId!] = encodeStage(stage) })
@@ -245,24 +278,6 @@ export function useApplicationEditor(input: {
     }
     for (const file of files.filter((item) => item.serverId && item.deleted)) {
       await run(`제출 파일 '${file.originalFileName}'`, () => deleteSubmissionFile({ applicationId: application.id, fileId: file.serverId! }), () => { nextFiles = nextFiles.filter((item) => item.key !== file.key); delete nextBaseline.files[file.serverId!] })
-    }
-
-    if (posting) {
-      for (const file of attachments.filter((item) => item.serverId && !item.deleted && baseline.attachments[item.serverId] !== attachmentMetadata(item))) {
-        await run(`채용공고 자료 '${file.originalFileName}'`, () => updateJobPostingAttachment({ jobPostingId: posting.id, attachmentId: file.serverId!, update: { attachmentType: file.attachmentType, description: file.description } }), () => { nextBaseline.attachments[file.serverId!] = attachmentMetadata(file) })
-      }
-      for (const file of attachments.filter((item) => item.isNew && item.file)) {
-        const succeeded = await run(`채용공고 자료 '${file.originalFileName}'`, () => uploadJobPostingAttachment({ jobPostingId: posting.id, file: file.file!, attachmentType: file.attachmentType, description: file.description }), (created) => {
-          revokeUrl(file.previewUrl)
-          const saved = editableAttachment(created)
-          nextAttachments = nextAttachments.map((item) => item.key === file.key ? { ...saved, key: file.key } : item)
-          nextBaseline.attachments[created.id] = attachmentMetadata(saved)
-        })
-        if (!succeeded) nextAttachments = nextAttachments.map((item) => item.key === file.key ? { ...item, error: '업로드에 실패했습니다. 다시 저장해 주세요.' } : item)
-      }
-      for (const file of attachments.filter((item) => item.serverId && item.deleted)) {
-        await run(`채용공고 자료 '${file.originalFileName}'`, () => deleteJobPostingAttachment({ jobPostingId: posting.id, attachmentId: file.serverId! }), () => { nextAttachments = nextAttachments.filter((item) => item.key !== file.key); delete nextBaseline.attachments[file.serverId!] })
-      }
     }
 
     setStages(nextStages)

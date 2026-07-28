@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.applylog.application.Application;
+import com.applylog.trash.TrashableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,12 +17,16 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
+@DynamicUpdate
+@SQLRestriction("deleted_at is null")
 @Table(name = "submission_files", indexes = {
         @Index(name = "idx_submission_files_application_created", columnList = "application_id, created_at")
 })
-public class SubmissionFile {
+public class SubmissionFile extends TrashableEntity {
     @Id
     private UUID id;
 

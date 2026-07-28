@@ -13,6 +13,7 @@ export function ProtectedLayout() {
     || location.pathname.startsWith('/job-postings/')
   const isApplications = location.pathname === '/applications'
     || location.pathname.startsWith('/applications/')
+  const isTrash = location.pathname === '/trash'
 
   const handleLogout = async () => {
     try {
@@ -33,6 +34,7 @@ export function ProtectedLayout() {
             <Link to="/dashboard" aria-current={isHome ? 'page' : undefined}>홈</Link>
             <Link to="/companies" aria-current={isCompanies ? 'page' : undefined}>기업별 보기</Link>
             <Link to="/applications" aria-current={isApplications ? 'page' : undefined}>지원 현황</Link>
+            <Link to="/trash" aria-current={isTrash ? 'page' : undefined}>휴지통</Link>
             <Link className="header-new-application" to="/applications/new">+ 새 지원 기록</Link>
           </nav>
           <button type="button" className="header-logout" onClick={handleLogout} disabled={logout.isPending}>

@@ -14,6 +14,7 @@ import { JobPostingDetailPage } from '../../pages/JobPostingDetailPage'
 import { ApplicationsPage } from '../../pages/ApplicationsPage'
 import { ApplicationCreatePage } from '../../pages/ApplicationCreatePage'
 import { ApplicationDetailPage } from '../../pages/ApplicationDetailPage'
+import { TrashPage } from '../../pages/TrashPage'
 
 const router = createBrowserRouter([
   {
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
               { path: 'applications', element: <ApplicationsPage /> },
               { path: 'applications/new', element: <ApplicationCreatePage /> },
               { path: 'applications/:applicationId', element: <ApplicationDetailPage /> },
+              { path: 'trash', element: <TrashPage /> },
             ],
           },
         ],

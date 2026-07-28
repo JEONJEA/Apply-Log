@@ -6,9 +6,13 @@ import { CompaniesPage } from './CompaniesPage'
 import { CompanyDetailPage } from './CompanyDetailPage'
 import { JobPostingDetailPage } from './JobPostingDetailPage'
 
-const companyApi = vi.hoisted(() => ({ listCompanies: vi.fn(), getCompany: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn(), deleteCompany: vi.fn() }))
+const companyApi = vi.hoisted(() => ({
+  listCompanies: vi.fn(), getCompany: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn(), deleteCompany: vi.fn(),
+  getCompanyDeletionPreview: vi.fn(), moveCompanyToTrash: vi.fn(),
+}))
 const postingApi = vi.hoisted(() => ({ listJobPostings: vi.fn(), getJobPosting: vi.fn(), createJobPosting: vi.fn(), updateJobPosting: vi.fn(), deleteJobPosting: vi.fn() }))
 const applicationApi = vi.hoisted(() => ({ listApplications: vi.fn() }))
+const authApi = vi.hoisted(() => ({ getCurrentUser: vi.fn() }))
 const attachmentApi = vi.hoisted(() => ({
   listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
   deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(),
@@ -16,13 +20,14 @@ const attachmentApi = vi.hoisted(() => ({
 vi.mock('../features/companies/api', () => companyApi)
 vi.mock('../features/job-postings/api', () => postingApi)
 vi.mock('../features/applications/api', () => applicationApi)
+vi.mock('../features/auth/api', () => authApi)
 vi.mock('../features/job-posting-attachments/api', () => attachmentApi)
 vi.mock('../api/errors', () => ({ getApiError: (error: { apiError?: unknown }) => error?.apiError ?? null }))
 
 const company = { id: 'company-1', name: 'Apply Corp', memo: '지원 예정', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
 const posting = { id: 'posting-1', companyId: company.id, companyName: company.name, title: '백엔드 채용', position: 'Backend',
   recruitmentStartAt: '2026-07-01T00:00:00Z', recruitmentDeadlineAt: '2026-07-31T09:00:00Z', sourceUrl: 'https://example.com/job',
-  originalContent: '저장한 공고 원문', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
+  originalContent: '저장한 원본 텍스트', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
 const application = { id: 'application-1', jobPostingId: posting.id, companyId: company.id, companyName: company.name,
   temporaryTitle: null, jobPostingTitle: posting.title, position: posting.position, applicationYear: 2026, half: 'FIRST_HALF' as const,
   employmentType: 'FULL_TIME' as const, appliedAt: '2026-07-10T00:00:00Z', status: 'APPLIED' as const,
@@ -58,9 +63,16 @@ beforeEach(() => {
   vi.clearAllMocks()
   companyApi.listCompanies.mockResolvedValue(page([company]))
   companyApi.getCompany.mockResolvedValue(company)
+  companyApi.getCompanyDeletionPreview.mockResolvedValue({ companyId: company.id, companyName: company.name,
+    jobPostingCount: 1, applicationCount: 1, recruitmentStageCount: 2, coverLetterQuestionCount: 1,
+    coverLetterAnswerCount: 1, submissionFileCount: 1, jobPostingAttachmentCount: 2,
+    retentionDays: 30, purgeAt: '2026-08-27T00:00:00Z' })
+  companyApi.moveCompanyToTrash.mockResolvedValue({ deletionGroupId: 'group-1', companyId: company.id,
+    companyName: company.name, deletedAt: '2026-07-28T00:00:00Z', purgeAt: '2026-08-27T00:00:00Z', retentionDays: 30 })
   postingApi.listJobPostings.mockResolvedValue(page([posting]))
   postingApi.getJobPosting.mockResolvedValue(posting)
   applicationApi.listApplications.mockResolvedValue(page([application]))
+  authApi.getCurrentUser.mockResolvedValue({ id: 'user-1', email: 'owner@example.com' })
   attachmentApi.listJobPostingAttachments.mockResolvedValue([])
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
@@ -133,9 +145,8 @@ it('기업 등록 폼을 검증하고 성공 후 목록을 갱신한다', async 
   await waitFor(() => expect(companyApi.listCompanies.mock.calls.length).toBeGreaterThan(1))
 })
 
-it('기업을 수정하고 삭제 전에 확인한다', async () => {
+it('기업을 수정하고 삭제 영향도와 기업명 확인 후 휴지통으로 이동한다', async () => {
   companyApi.updateCompany.mockResolvedValue({ ...company, name: 'Changed' })
-  companyApi.deleteCompany.mockResolvedValue(undefined)
   renderAt('/companies', <CompaniesPage />)
   await screen.findByText('Apply Corp')
   fireEvent.click(screen.getByRole('button', { name: '수정' }))
@@ -143,16 +154,47 @@ it('기업을 수정하고 삭제 전에 확인한다', async () => {
   fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
   await waitFor(() => expect(companyApi.updateCompany.mock.calls[0][0]).toEqual(expect.objectContaining({ companyId: company.id })))
   fireEvent.click(screen.getByRole('button', { name: '삭제' }))
-  expect(window.confirm).toHaveBeenCalled()
-  await waitFor(() => expect(companyApi.deleteCompany.mock.calls[0][0]).toBe(company.id))
+  expect(await screen.findByRole('dialog', { name: '기업 삭제' })).toBeInTheDocument()
+  expect(await screen.findByText('채용공고 1개')).toBeInTheDocument()
+  const dialog = screen.getByRole('dialog', { name: '기업 삭제' })
+  expect(dialog).toHaveFocus()
+  expect(screen.getByText('지원 기록 1개')).toBeInTheDocument()
+  expect(screen.getByText(/30일 동안 휴지통에서 복구/)).toBeInTheDocument()
+  const moveButton = screen.getByRole('button', { name: '휴지통으로 이동' })
+  expect(moveButton).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('확인할 기업명'), { target: { value: company.name } })
+  expect(moveButton).toBeEnabled()
+  moveButton.focus()
+  fireEvent.keyDown(moveButton, { key: 'Tab' })
+  expect(screen.getByLabelText('확인할 기업명')).toHaveFocus()
+  fireEvent.click(moveButton)
+  await waitFor(() => expect(companyApi.moveCompanyToTrash.mock.calls[0][0]).toEqual({ companyId: company.id, confirmationName: company.name }))
 })
 
-it('연결된 공고 때문에 기업을 삭제하지 못하면 409 메시지를 표시한다', async () => {
-  companyApi.deleteCompany.mockRejectedValue({ apiError: { code: 'RESOURCE_CONFLICT', message: '연결된 채용공고가 있습니다.', fieldErrors: [] } })
+it('기업 휴지통 이동 요청 중 중복 제출을 막는다', async () => {
+  let resolve!: (value: unknown) => void
+  companyApi.moveCompanyToTrash.mockReturnValue(new Promise((done) => { resolve = done }))
   renderAt('/companies', <CompaniesPage />)
   await screen.findByText('Apply Corp')
   fireEvent.click(screen.getByRole('button', { name: '삭제' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('연결된 채용공고가 있습니다.')
+  fireEvent.change(await screen.findByLabelText('확인할 기업명'), { target: { value: company.name } })
+  const move = screen.getByRole('button', { name: '휴지통으로 이동' })
+  fireEvent.click(move)
+  expect(await screen.findByRole('button', { name: '이동 중…' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '이동 중…' }))
+  expect(companyApi.moveCompanyToTrash).toHaveBeenCalledTimes(1)
+  resolve({ deletionGroupId: 'group-1' })
+})
+
+it('기업 휴지통 이동 실패 메시지를 모달에 표시한다', async () => {
+  companyApi.moveCompanyToTrash.mockRejectedValue({ apiError: { code: 'RESOURCE_CONFLICT', message: '휴지통 이동 충돌', fieldErrors: [] } })
+  renderAt('/companies', <CompaniesPage />)
+  await screen.findByText('Apply Corp')
+  fireEvent.click(screen.getByRole('button', { name: '삭제' }))
+  await screen.findByRole('dialog', { name: '기업 삭제' })
+  fireEvent.change(await screen.findByLabelText('확인할 기업명'), { target: { value: company.name } })
+  fireEvent.click(screen.getByRole('button', { name: '휴지통으로 이동' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('휴지통 이동 충돌')
 })
 
 it('기업 상세와 해당 기업의 채용공고 목록을 표시한다', async () => {
@@ -205,8 +247,8 @@ it('채용공고 상세에서 원문을 일반 텍스트로 표시한다', async
   expect(await screen.findByText(posting.originalContent)).toBeInTheDocument()
   expect(document.querySelector('[dangerouslySetInnerHTML]')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: new RegExp(company.name) })).toHaveAttribute('href', `/companies/${company.id}`)
-  expect(screen.getByRole('heading', { name: '채용공고 첨부파일' })).toBeInTheDocument()
-  expect(await screen.findByText('등록된 채용공고 자료가 없습니다.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '채용공고 원본' })).toBeInTheDocument()
+  expect(await screen.findByText('저장된 원본 파일이 없습니다.')).toBeInTheDocument()
 })
 
 it('기업 목록, 기업 상세, 채용공고 상세 사이를 명시적 링크로 이동한다', async () => {

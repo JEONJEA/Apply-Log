@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getApiError } from '../api/errors'
 import { CompanyForm } from '../features/companies/components/CompanyForm'
-import { useCompaniesQuery, useCreateCompanyMutation, useDeleteCompanyMutation, useUpdateCompanyMutation } from '../features/companies/hooks'
+import { CompanyTrashDialog } from '../features/companies/components/CompanyTrashDialog'
+import { useCompaniesQuery, useCreateCompanyMutation, useUpdateCompanyMutation } from '../features/companies/hooks'
 import type { Company } from '../features/companies/types'
 
 function parsePage(value: string | null) {
@@ -17,11 +18,10 @@ export function CompaniesPage() {
   const page = parsePage(searchParams.get('page'))
   const [searchInput, setSearchInput] = useState(name)
   const [editing, setEditing] = useState<Company | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Company | null>(null)
   const companies = useCompaniesQuery({ name: name || undefined, page, size: 20, sort: 'updatedAt,desc' })
   const create = useCreateCompanyMutation()
   const update = useUpdateCompanyMutation()
-  const remove = useDeleteCompanyMutation()
 
   useEffect(() => setSearchInput(name), [name])
 
@@ -46,12 +46,6 @@ export function CompaniesPage() {
     setSearchParams(nextParams)
   }
 
-  const handleDelete = async (company: Company) => {
-    if (!window.confirm(`'${company.name}' 기업을 삭제할까요?`)) return
-    setDeleteError(null)
-    try { await remove.mutateAsync(company.id) } catch (error) { setDeleteError(getApiError(error)?.message ?? '기업 삭제에 실패했습니다.') }
-  }
-
   return <section className="workspace-page">
     <header className="page-heading"><div><h1>기업 관리</h1><p>지원할 기업과 메모를 관리합니다.</p></div></header>
     <div className="panel"><h2>기업 등록</h2><CompanyForm submitLabel="기업 등록" pending={create.isPending} error={create.error}
@@ -64,7 +58,6 @@ export function CompaniesPage() {
         {name && <button type="button" className="secondary" onClick={handleResetSearch}>검색 초기화</button>}
       </form>
       {name && <p className="search-condition">검색 조건: <strong>{name}</strong></p>}
-      {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
       {companies.isPending && <p role="status">기업 목록을 불러오는 중입니다.</p>}
       {companies.isError && <p role="alert">{getApiError(companies.error)?.message ?? '기업 목록을 불러오지 못했습니다.'}</p>}
       {companies.data?.content.length === 0 && <p className="empty-state">{name ? '검색 결과가 없습니다.' : '등록된 기업이 없습니다.'}</p>}
@@ -75,7 +68,7 @@ export function CompaniesPage() {
           }} /> : <>
           <h3><Link to={`/companies/${company.id}`}>{company.name}</Link></h3><p>{company.memo || '메모 없음'}</p>
           <p className="muted">수정 {new Date(company.updatedAt).toLocaleString('ko-KR')}</p>
-          <div className="button-row"><button type="button" onClick={() => setEditing(company)}>수정</button><button type="button" className="danger" onClick={() => handleDelete(company)}>삭제</button></div>
+          <div className="button-row"><button type="button" onClick={() => setEditing(company)}>수정</button><button type="button" className="danger" onClick={() => setDeleting(company)}>삭제</button></div>
         </>}
       </article>)}</div>
       {companies.data && companies.data.totalPages > 1 && <div className="pagination">
@@ -84,5 +77,6 @@ export function CompaniesPage() {
         <button type="button" disabled={companies.data.last} onClick={() => movePage(page + 1)}>다음</button>
       </div>}
     </div>
+    {deleting && <CompanyTrashDialog company={deleting} onClose={() => setDeleting(null)} onTrashed={() => setDeleting(null)} />}
   </section>
 }

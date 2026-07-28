@@ -164,6 +164,43 @@ it('기업명만 입력하면 빈 선택 섹션을 건너뛰고 최소 지원 �
   expect(coverLetterApi.createCoverLetterQuestion).not.toHaveBeenCalled()
 })
 
+it('지원 연도를 직접 입력하지 않고 연도 목록에서 선택해 저장한다', async () => {
+  renderRoutes('/applications/new')
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '연도 선택 기업' } })
+  const year = screen.getByRole('combobox', { name: '지원 연도' })
+  const currentYear = new Date().getFullYear()
+  expect(screen.getByRole('option', { name: `${currentYear + 1}년` })).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: '2000년' })).toBeInTheDocument()
+  fireEvent.change(year, { target: { value: String(currentYear) } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+
+  await waitFor(() => expect(applicationApi.createApplication).toHaveBeenCalledWith(expect.objectContaining({ applicationYear: currentYear })))
+})
+
+it('새 지원 화면에서 채용공고 원본 텍스트와 이미지·PDF·붙여넣기 파일을 한 영역에서 저장한다', async () => {
+  renderRoutes('/applications/new')
+  expect(screen.getByText('채용공고 원본', { selector: 'summary' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('공고 원문')).not.toBeInTheDocument()
+  expect(screen.queryByText('채용공고 자료', { selector: 'summary' })).not.toBeInTheDocument()
+  const sourceText = screen.getByLabelText('채용공고 원본 텍스트')
+  fireEvent.change(sourceText, { target: { value: '여러 줄 JD\nSpring 개발' } })
+  fireEvent.change(screen.getByLabelText('기업명'), { target: { value: '원본 통합 기업' } })
+  const image = new File(['image'], '공고.png', { type: 'image/png' })
+  const pdf = new File(['pdf'], '공고.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [image, pdf] } })
+  fireEvent.change(screen.getAllByLabelText('파일 설명 (선택)')[1], { target: { value: 'PDF 원본' } })
+  expect(screen.getByRole('img', { name: '공고.png' })).toHaveAttribute('src', 'blob:preview')
+  expect(screen.getByLabelText('공고.pdf PDF 미리보기')).toHaveAttribute('data', 'blob:preview')
+  const pasted = new File(['clipboard'], 'clipboard.png', { type: 'image/png' })
+  fireEvent.paste(screen.getByLabelText('캡처 이미지 붙여넣기'), { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => pasted }] } })
+  fireEvent.click(screen.getByRole('button', { name: '입력한 항목 저장' }))
+
+  await waitFor(() => expect(postingApi.createJobPosting).toHaveBeenCalledWith(expect.objectContaining({ originalContent: '여러 줄 JD\nSpring 개발' })))
+  await waitFor(() => expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledTimes(3))
+  expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ file: pdf, description: 'PDF 원본' }))
+  expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
+})
+
 it('기본 정보 전에 붙여넣은 공고 캡처의 미리보기를 유지하고 저장한다', async () => {
   renderRoutes('/applications/new')
   const image = new File(['image'], 'clipboard.png', { type: 'image/png' })
@@ -237,6 +274,26 @@ it('지원 상세에서 연결 자원, 메모, 전형 절차, 자기소개서와
   expect(await screen.findByText('등록된 자기소개서가 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '제출 파일' })).toBeInTheDocument()
   expect(await screen.findByText('등록된 제출 파일이 없습니다.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '채용공고 원본' })).toBeInTheDocument()
+  expect(await screen.findByText('저장된 채용공고 원본이 없습니다.')).toBeInTheDocument()
+})
+
+it('지원 상세에서 저장된 원본 텍스트와 파일을 표시하고 공백뿐인 텍스트를 null로 저장한다', async () => {
+  postingApi.getJobPosting.mockResolvedValue({ ...posting, originalContent: '저장된 JD\n두 번째 줄' })
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([storedAttachment])
+  postingApi.updateJobPosting.mockResolvedValue({ ...posting, originalContent: null })
+  renderRoutes(`/applications/${detail.id}`)
+
+  expect(await screen.findByText(/저장된 JD/, { selector: '.original-content' })).toHaveTextContent('저장된 JD 두 번째 줄')
+  expect(screen.getByText(storedAttachment.originalFileName)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '전체 수정' }))
+  fireEvent.change(screen.getByLabelText('채용공고 원본 텍스트'), { target: { value: '   ' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
+
+  await waitFor(() => expect(postingApi.updateJobPosting).toHaveBeenCalledWith({ id: posting.id, input: { originalContent: null } }))
+  expect(attachmentApi.updateJobPostingAttachment).not.toHaveBeenCalled()
+  expect(attachmentApi.deleteJobPostingAttachment).not.toHaveBeenCalled()
+  expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
 })
 
 it('상세 화면은 단일 전체 수정 모드에서 지원·공고·신규 전형을 함께 저장한다', async () => {
@@ -436,7 +493,7 @@ it('자기소개서 답변의 20,000 코드 포인트 초과는 전체 저장을
   expect(screen.getByLabelText('답변 내용')).toHaveValue('😀'.repeat(20_001))
 })
 
-it('전체 저장으로 제출 파일과 채용공고 자료의 수정·업로드·삭제를 순서대로 반영한다', async () => {
+it('전체 저장으로 제출 파일과 채용공고 원본 파일의 수정·업로드·삭제를 순서대로 반영한다', async () => {
   const deleteFile = { ...storedFile, id: 'file-delete', originalFileName: '삭제.pdf' }
   const deleteAttachment = { ...storedAttachment, id: 'attachment-delete', originalFileName: '삭제.png' }
   submissionFileApi.listSubmissionFiles.mockResolvedValue([storedFile, deleteFile])
@@ -448,17 +505,19 @@ it('전체 저장으로 제출 파일과 채용공고 자료의 수정·업로�
   renderRoutes(`/applications/${detail.id}`)
   fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
 
+  fireEvent.change(screen.getByLabelText('채용공고 원본 텍스트'), { target: { value: '수정한 원본 텍스트' } })
   fireEvent.change(screen.getAllByLabelText('제출 문서 유형')[0], { target: { value: 'CERTIFICATE' } })
   fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[1])
   fireEvent.change(screen.getByLabelText('제출 파일 추가'), { target: { files: [new File(['new'], '경력.pdf', { type: 'application/pdf' })] } })
-  fireEvent.change(screen.getAllByLabelText('첨부파일 유형')[0], { target: { value: 'OTHER' } })
+  fireEvent.change(screen.getAllByLabelText('원본 파일 유형')[0], { target: { value: 'OTHER' } })
   fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[2])
-  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), { target: { files: [new File(['pdf'], '공고.pdf', { type: 'application/pdf' })] } })
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [new File(['pdf'], '공고.pdf', { type: 'application/pdf' })] } })
   expect(submissionFileApi.uploadSubmissionFile).not.toHaveBeenCalled()
   expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
   fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
 
   await waitFor(() => expect(submissionFileApi.updateSubmissionFile).toHaveBeenCalledWith(expect.objectContaining({ fileId: storedFile.id })))
+  expect(postingApi.updateJobPosting).toHaveBeenCalledWith({ id: posting.id, input: { originalContent: '수정한 원본 텍스트' } })
   expect(submissionFileApi.uploadSubmissionFile).toHaveBeenCalledWith(expect.objectContaining({ applicationId: detail.id }))
   expect(submissionFileApi.deleteSubmissionFile).toHaveBeenCalledWith({ applicationId: detail.id, fileId: deleteFile.id })
   expect(attachmentApi.updateJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: storedAttachment.id }))
@@ -466,6 +525,7 @@ it('전체 저장으로 제출 파일과 채용공고 자료의 수정·업로�
   expect(attachmentApi.deleteJobPostingAttachment).toHaveBeenCalledWith({ jobPostingId: posting.id, attachmentId: deleteAttachment.id })
   expect(submissionFileApi.updateSubmissionFile.mock.invocationCallOrder[0]).toBeLessThan(submissionFileApi.uploadSubmissionFile.mock.invocationCallOrder[0])
   expect(submissionFileApi.uploadSubmissionFile.mock.invocationCallOrder[0]).toBeLessThan(submissionFileApi.deleteSubmissionFile.mock.invocationCallOrder[0])
+  expect(postingApi.updateJobPosting.mock.invocationCallOrder[0]).toBeLessThan(attachmentApi.uploadJobPostingAttachment.mock.invocationCallOrder[0])
 })
 
 it('일부 파일 업로드 실패 후 성공 항목은 중복 업로드하지 않고 실패 초안을 재시도한다', async () => {
@@ -494,7 +554,7 @@ it('붙여넣은 이미지를 로컬 미리보기로 유지하고 제거·취소
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
   expect(screen.getByRole('img', { name: /채용공고_캡처_/ })).toHaveAttribute('src', 'blob:preview')
   expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: '신규 첨부자료 제거' }))
+  fireEvent.click(screen.getByRole('button', { name: '신규 원본 파일 제거' }))
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
   fireEvent.paste(zone, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } })
   fireEvent.click(screen.getByRole('button', { name: '취소' }))
@@ -502,10 +562,10 @@ it('붙여넣은 이미지를 로컬 미리보기로 유지하고 제거·취소
   expect(attachmentApi.uploadJobPostingAttachment).not.toHaveBeenCalled()
 })
 
-it('신규 첨부자료가 남은 채 상세 화면을 닫으면 Object URL을 해제한다', async () => {
+it('신규 원본 파일이 남은 채 상세 화면을 닫으면 Object URL을 해제한다', async () => {
   const view = renderRoutes(`/applications/${detail.id}`)
   fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
-  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), {
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), {
     target: { files: [new File(['png'], '종료.png', { type: 'image/png' })] },
   })
   expect(screen.getByRole('img', { name: '종료.png' })).toHaveAttribute('src', 'blob:preview')
@@ -513,15 +573,15 @@ it('신규 첨부자료가 남은 채 상세 화면을 닫으면 Object URL을 �
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
 })
 
-it('첨부자료 일부 업로드 실패 후 성공 이미지는 중복 업로드하지 않고 실패 PDF를 유지한다', async () => {
+it('원본 파일 일부 업로드 실패 후 성공 이미지는 중복 업로드하지 않고 실패 PDF를 유지한다', async () => {
   attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file }: { file: File }) => file.name === '실패.pdf'
     ? Promise.reject({ apiError: { message: 'PDF 업로드 실패' } })
     : Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size }))
   renderRoutes(`/applications/${detail.id}`)
   fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
-  fireEvent.change(screen.getByLabelText('채용공고 자료 추가'), { target: { files: [new File(['png'], '성공.png', { type: 'image/png' }), new File(['pdf'], '실패.pdf', { type: 'application/pdf' })] } })
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [new File(['png'], '성공.png', { type: 'image/png' }), new File(['pdf'], '실패.pdf', { type: 'application/pdf' })] } })
   fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
-  expect(await screen.findByText("채용공고 자료 '실패.pdf' 저장 실패: PDF 업로드 실패")).toBeInTheDocument()
+  expect(await screen.findByText("채용공고 원본 파일 '실패.pdf' 저장 실패: PDF 업로드 실패")).toBeInTheDocument()
   expect(screen.getByText('실패.pdf')).toBeInTheDocument()
   expect(screen.getByLabelText('실패.pdf PDF 미리보기')).toHaveAttribute('data', 'blob:preview')
   attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file }: { file: File }) => Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size }))

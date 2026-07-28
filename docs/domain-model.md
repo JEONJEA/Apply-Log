@@ -6,7 +6,7 @@
 - 하위 자원 조회 시 상위 자원의 사용자 소유권을 확인한다.
 - 외부에 노출하는 식별자는 예측 가능성 완화를 위해 UUID 사용을 우선한다.
 - 일반 업무 엔티티와 파일 메타데이터 엔티티는 `createdAt`, `updatedAt`을 가진다.
-- MVP의 자원 삭제 정책은 물리 삭제다.
+- 기업 aggregate는 30일 논리 삭제 후 영구 삭제하며, 그 밖의 명시적 개별 삭제는 기존 물리 삭제 정책을 유지한다.
 - API의 오프셋 포함 일시는 UTC로 변환해 저장한다.
 - Entity는 API에 직접 노출하지 않으며 요청·응답 DTO와 매핑한다.
 - 프론트엔드는 이 도메인 모델이나 Entity 구조에 직접 의존하지 않고 `docs/api-spec.md`의 화면용 목록·상세 DTO에만 의존한다.
@@ -25,6 +25,8 @@ erDiagram
     APPLICATION ||--o{ COVER_LETTER_QUESTION : has
     COVER_LETTER_QUESTION ||--o| COVER_LETTER_ANSWER : has
     APPLICATION ||--o{ SUBMISSION_FILE : has
+    USER ||--o{ TRASH_DELETION_GROUP : owns
+    TRASH_DELETION_GROUP ||--|| COMPANY : groups
 ```
 
 `JobPosting`과 `Application`에도 `userId`를 둔다. 상위 관계만 따라가도 소유자를 알 수 있지만, 사용자 범위 쿼리와 권한 검사를 단순하고 명시적으로 유지하기 위한 의도적인 중복이다. 저장 시 연관 자원들의 소유자가 동일한지 Service에서 검증한다.
@@ -75,7 +77,7 @@ erDiagram
 | recruitmentStartAt | Instant | X | 모집 시작 일시 |
 | recruitmentDeadlineAt | Instant | X | 모집 마감 일시 |
 | sourceUrl | String | X | 원문 URL |
-| originalContent | Text | X | 채용공고 원문, 권한 보호 대상 |
+| originalContent | Text | X | 채용공고 원본 텍스트, 권한 보호 대상. 빈 값은 `null` |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
@@ -83,7 +85,7 @@ erDiagram
 
 ### 3.4 JobPostingAttachment
 
-외부 채용공고가 삭제되거나 변경된 뒤에도 원문을 확인할 수 있도록 보관하는 캡처 이미지 또는 PDF 등의 파일 메타데이터다. 실제 파일 바이트는 파일 저장소에 두며, `SubmissionFile`과 동일한 저장·검증·권한 규칙을 적용한다. 다만 `SubmissionFile`은 사용자가 기업에 제출한 문서이고, `JobPostingAttachment`는 기업 채용공고의 보관본이므로 서로 다른 엔티티와 API로 관리한다.
+외부 채용공고가 삭제되거나 변경된 뒤에도 원본을 확인할 수 있도록 보관하는 채용공고 원본 파일 메타데이터다. 캡처 이미지 또는 PDF의 실제 바이트는 파일 저장소에 두며, `SubmissionFile`과 동일한 저장·검증·권한 규칙을 적용한다. 다만 `SubmissionFile`은 사용자가 기업에 제출한 문서이고, `JobPostingAttachment`는 기업 채용공고의 보관본이므로 서로 다른 엔티티와 API로 관리한다. UI에서는 `JobPosting.originalContent`와 함께 상위 개념인 `채용공고 원본`으로 묶는다.
 
 | 필드 | 타입 예시 | 필수 | 제약/설명 |
 |---|---|---:|---|
@@ -197,6 +199,12 @@ erDiagram
 
 ## 4. 열거형
 
+### 3.10 TrashDeletionGroup과 논리 삭제 필드
+
+`TrashDeletionGroup`은 기업 aggregate의 삭제·복구·영구 삭제 감사 단위다. `id`, `userId`, `rootType=COMPANY`, `rootId`, `rootName`, `deletedAt`, `purgeAt`, `status`, 하위 자원별 개수, `lastError`, 생성·수정 시각을 저장한다. 상태는 `TRASHED`, `RESTORED`, `PURGE_PENDING`, `PURGED`, `PURGE_FAILED`다.
+
+`Company`, `JobPosting`, `Application`, `RecruitmentStage`, `CoverLetterQuestion`, `CoverLetterAnswer`, `SubmissionFile`, `JobPostingAttachment`는 nullable `deletedAt`, `deletionGroupId`, `purgeAt`을 공통으로 가진다. 활성 데이터는 세 값이 모두 `null`이며, 기업을 휴지통으로 이동할 때 같은 UUID와 시각을 한 트랜잭션에서 기록한다. 별도 복사 테이블은 사용하지 않는다.
+
 | 열거형 | 값 |
 |---|---|
 | UserRole | `USER` |
@@ -211,7 +219,10 @@ erDiagram
 ## 5. 삭제 및 참조 정책
 
 - 사용자는 MVP에서 직접 삭제하지 않는다.
-- `Company`에 채용공고가 남아 있으면 삭제를 거부한다.
+- 확인형 `POST /companies/{companyId}/trash`는 `Company`와 모든 하위 행을 동일 삭제 그룹으로 논리 삭제한다. 기존 `DELETE`는 하위 공고가 없는 기업에 한해 호환용 논리 삭제로 동작하며, 하위 공고가 있으면 확인형 API 사용을 요구하는 `409`를 반환한다.
+- Hibernate SQL 제한 `deleted_at is null`을 삭제 대상 엔티티에 적용해 일반 JPA 조회, 연관 조회, 대시보드 집계와 파일 API에서 휴지통 행을 일괄 제외한다.
+- 복구는 삭제 그룹 잠금, 상태·기한·행 개수·파일 존재 검증 후 모든 테이블의 삭제 필드를 함께 초기화한다. 일부만 복구하지 않는다.
+- 자동 영구 삭제는 그룹 행을 잠그고 `PURGE_PENDING`으로 전환한 후 파일을 삭제하고 `CoverLetterAnswer` → `CoverLetterQuestion` → `RecruitmentStage` → `SubmissionFile` → `Application` → `JobPostingAttachment` → `JobPosting` → `Company` 순으로 물리 삭제한다. 성공한 그룹 감사 행은 `PURGED`로 유지하고 실패는 `PURGE_FAILED`로 재시도한다.
 - `JobPosting`에 같은 사용자의 지원 기록이 남아 있으면 삭제를 `409 Conflict`로 거부한다. 지원 기록이 없으면 연결된 `JobPostingAttachment` 실제 파일과 메타데이터를 먼저 삭제한 뒤 공고를 물리 삭제한다.
 - `Application`은 하위 자원의 aggregate root다. `RecruitmentStage`, `CoverLetterQuestion`과 답변은 JPA 연쇄 삭제하고, `SubmissionFile`은 실제 파일과 메타데이터를 먼저 정리한 뒤 지원 기록을 삭제한다.
 - `CoverLetterQuestion` 삭제 시 연결된 `CoverLetterAnswer`를 함께 삭제한다.

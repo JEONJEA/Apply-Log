@@ -48,7 +48,7 @@ export function JobPostingForm({ companies, initialValues, defaultCompanyId, sub
     <label>모집 시작 일시<input aria-label="모집 시작 일시" type="datetime-local" {...form.register('recruitmentStartAt')} /></label>{form.formState.errors.recruitmentStartAt && <p className="field-error">{form.formState.errors.recruitmentStartAt.message}</p>}
     <label>모집 마감 일시<input aria-label="모집 마감 일시" type="datetime-local" {...form.register('recruitmentDeadlineAt')} /></label>{form.formState.errors.recruitmentDeadlineAt && <p className="field-error">{form.formState.errors.recruitmentDeadlineAt.message}</p>}
     <label>원문 URL<input aria-label="원문 URL" type="url" {...form.register('sourceUrl')} /></label>{form.formState.errors.sourceUrl && <p className="field-error">{form.formState.errors.sourceUrl.message}</p>}
-    <label>채용공고 원문<textarea aria-label="채용공고 원문" rows={10} {...form.register('originalContent')} /></label>
+    <label>채용공고 원본 텍스트<textarea aria-label="채용공고 원본 텍스트" rows={12} placeholder="채용공고의 주요 내용이나 JD를 입력하거나 붙여넣으세요." {...form.register('originalContent')} /></label>
     {Boolean(error) && !apiError?.fieldErrors?.length && <p role="alert" className="form-error">{apiError?.message ?? '채용공고 저장에 실패했습니다.'}</p>}
     <div className="button-row"><button disabled={pending}>{submitLabel}</button>{onCancel && <button type="button" className="secondary" onClick={onCancel}>취소</button>}</div>
   </form>

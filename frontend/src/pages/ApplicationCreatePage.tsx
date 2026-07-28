@@ -23,6 +23,8 @@ type CoverDraft = { id: string; question: string; characterLimit: string; answer
 const newStage = (): StageDraft => ({ id: crypto.randomUUID(), name: '', status: 'PENDING', scheduledAt: '', completedAt: '', memo: '' })
 const newCover = (): CoverDraft => ({ id: crypto.randomUUID(), question: '', characterLimit: '', answer: '', answerStatus: 'DRAFT' })
 const iso = (value: string) => value ? new Date(value).toISOString() : null
+const nextYear = new Date().getFullYear() + 1
+const applicationYearOptions = Array.from({ length: nextYear - 1999 }, (_, index) => nextYear - index)
 
 export function ApplicationCreatePage() {
   const navigate = useNavigate()
@@ -53,6 +55,27 @@ export function ApplicationCreatePage() {
     setError(null); setFeedback(null)
     const hasCompany = companyMode === 'new' ? Boolean(companyName.trim()) : Boolean(companyId)
     if (!hasCompany && !temporaryTitle.trim()) { setError('기업명을 입력하거나 임시 기록 제목을 입력해 주세요.'); return }
+    const year = application.year.trim()
+    if (year && !/^\d{4}$/.test(year)) {
+      setError('지원 연도를 목록에서 선택해 주세요.')
+      return
+    }
+    if (temporaryTitle.trim().length > 255) { setError('임시 기록 제목은 255자 이하여야 합니다.'); return }
+    if (companyMode === 'new' && companyName.trim().length > 200) { setError('기업명은 200자 이하여야 합니다.'); return }
+    if (companyMode === 'new' && companyMemo.trim().length > 2000) { setError('기업 메모는 2000자 이하여야 합니다.'); return }
+    if (postingMode === 'new' && posting.title.trim().length > 255) { setError('공고명은 255자 이하여야 합니다.'); return }
+    if (postingMode === 'new' && posting.position.trim().length > 200) { setError('지원 직무는 200자 이하여야 합니다.'); return }
+    if (postingMode === 'new' && posting.sourceUrl.trim()) {
+      try {
+        const url = new URL(posting.sourceUrl.trim())
+        if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error()
+      } catch { setError('공고 URL은 올바른 HTTP 또는 HTTPS URL이어야 합니다.'); return }
+      if (posting.sourceUrl.trim().length > 2048) { setError('공고 URL은 2048자 이하여야 합니다.'); return }
+    }
+    if (postingMode === 'new' && posting.start && posting.deadline && new Date(posting.start) >= new Date(posting.deadline)) {
+      setError('모집 시작 일시는 마감 일시보다 빨라야 합니다.')
+      return
+    }
     setSaving(true)
     try {
       let resolvedPostingId: string | null = null
@@ -66,7 +89,7 @@ export function ApplicationCreatePage() {
       }
       const created = await createApplication({
         jobPostingId: resolvedPostingId, temporaryTitle: temporaryTitle.trim() || null,
-        applicationYear: application.year ? Number(application.year) : null,
+        applicationYear: year ? Number(year) : null,
         half: (application.half || null) as ApplicationHalf | null,
         employmentType: (application.employmentType || null) as EmploymentType | null,
         appliedAt: iso(application.appliedAt), status: (application.status || null) as ApplicationStatus | null,
@@ -74,6 +97,12 @@ export function ApplicationCreatePage() {
       })
       setSavedApplicationId(created.id)
       const failures: string[] = []
+      for (const queued of postingFiles) {
+        if (!resolvedPostingId) { failures.push(`채용공고 원본 파일 '${queued.file.name}' 업로드 실패: 기업 정보가 필요합니다.`); continue }
+        try { await uploadJobPostingAttachment({ jobPostingId: resolvedPostingId, file: queued.file,
+          attachmentType: queued.file.type === 'application/pdf' ? 'PDF' : 'SCREENSHOT', description: queued.description?.trim() || null }) }
+        catch (uploadError) { failures.push(`채용공고 원본 파일 '${queued.file.name}' 업로드 실패: ${getApiError(uploadError)?.message ?? '요청을 완료하지 못했습니다.'}`) }
+      }
       for (const [index, stage] of stages.entries()) {
         if (!stage.name.trim()) continue
         try { await createRecruitmentStage({ applicationId: created.id, input: { name: stage.name.trim(), sequence: index + 1,
@@ -95,17 +124,13 @@ export function ApplicationCreatePage() {
         try { await uploadSubmissionFile({ applicationId: created.id, file: queued.file, fileType: 'OTHER' as SubmissionFileType, description: null }) }
         catch { failures.push(`제출 파일 ${queued.file.name}`) }
       }
-      for (const queued of postingFiles) {
-        if (!resolvedPostingId) { failures.push(`채용공고 자료 ${queued.file.name} (기업 정보 필요)`); continue }
-        try { await uploadJobPostingAttachment({ jobPostingId: resolvedPostingId, file: queued.file,
-          attachmentType: queued.file.type === 'application/pdf' ? 'PDF' : 'SCREENSHOT', description: null }) }
-        catch { failures.push(`채용공고 자료 ${queued.file.name}`) }
-      }
       if (failures.length) {
         setFeedback(`기본 지원 기록과 성공한 항목은 저장되었습니다. 저장 실패: ${failures.join(', ')}`)
-      } else navigate(`/applications/${created.id}`)
+      } else navigate(`/applications/${created.id}`, { state: { successMessage: '지원 기록이 저장되었습니다.' } })
     } catch (saveError) {
-      setError(getApiError(saveError)?.message ?? '지원 기록 저장에 실패했습니다.')
+      const apiError = getApiError(saveError)
+      const reasons = apiError?.fieldErrors?.map(({ reason }) => reason).filter(Boolean) ?? []
+      setError(reasons.length ? reasons.join(' ') : apiError?.message ?? '지원 기록 저장에 실패했습니다.')
     } finally { setSaving(false) }
   }
 
@@ -133,12 +158,22 @@ export function ApplicationCreatePage() {
           <label>지원 직무<input aria-label="지원 직무" value={posting.position} onChange={(e) => setPosting({ ...posting, position: e.target.value })} /></label>
           <label>모집 시작일<input aria-label="모집 시작일" type="datetime-local" value={posting.start} onChange={(e) => setPosting({ ...posting, start: e.target.value })} /></label>
           <label>마감일<input aria-label="마감일" type="datetime-local" value={posting.deadline} onChange={(e) => setPosting({ ...posting, deadline: e.target.value })} /></label>
-          <label>공고 URL<input aria-label="공고 URL" type="url" value={posting.sourceUrl} onChange={(e) => setPosting({ ...posting, sourceUrl: e.target.value })} /></label>
-          <label>공고 원문<textarea aria-label="공고 원문" value={posting.originalContent} onChange={(e) => setPosting({ ...posting, originalContent: e.target.value })} /></label></div>}
+          <label>공고 URL<input aria-label="공고 URL" type="url" value={posting.sourceUrl} onChange={(e) => setPosting({ ...posting, sourceUrl: e.target.value })} /></label></div>}
+    </WorkspaceSection>
+
+    <WorkspaceSection title="채용공고 원본" open>
+      {postingMode === 'new' ? <div className="job-posting-source-part"><h3>채용공고 원본 텍스트</h3><label className="source-text-label"><span className="visually-hidden">채용공고 원본 텍스트</span>
+        <textarea aria-label="채용공고 원본 텍스트" rows={12} placeholder="채용공고의 주요 내용이나 JD를 입력하거나 붙여넣으세요."
+          value={posting.originalContent} onChange={(e) => setPosting({ ...posting, originalContent: e.target.value })} /></label></div>
+        : <p className="field-help">선택한 기존 공고의 원본 텍스트는 변경하지 않고, 아래에서 원본 파일을 추가할 수 있습니다.</p>}
+      <div className="job-posting-source-part"><h3>채용공고 원본 파일</h3><DraftFileQueue label="원본 파일 추가" accept=".pdf,.png,.jpg,.jpeg,.webp"
+        files={postingFiles} onChange={setPostingFiles} pasteImages previewFiles descriptions /></div>
     </WorkspaceSection>
 
     <WorkspaceSection title="지원 정보" open><div className="domain-form draft-grid">
-      <label>지원 연도<input aria-label="지원 연도" value={application.year} onChange={(e) => setApplication({ ...application, year: e.target.value })} /></label>
+      <label>지원 연도<select aria-label="지원 연도" value={application.year} onChange={(e) => setApplication({ ...application, year: e.target.value })}>
+        <option value="">미입력</option>{applicationYearOptions.map((year) => <option key={year} value={year}>{year}년</option>)}
+      </select></label>
       <label>반기<select aria-label="반기" value={application.half} onChange={(e) => setApplication({ ...application, half: e.target.value })}><option value="">미입력</option>{applicationHalfOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
       <label>고용 형태<select aria-label="고용 형태" value={application.employmentType} onChange={(e) => setApplication({ ...application, employmentType: e.target.value })}><option value="">미입력</option>{employmentTypeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
       <label>지원일<input aria-label="지원일" type="datetime-local" value={application.appliedAt} onChange={(e) => setApplication({ ...application, appliedAt: e.target.value })} /></label>
@@ -164,7 +199,6 @@ export function ApplicationCreatePage() {
     </WorkspaceSection>
 
     <WorkspaceSection title="제출 파일" open><DraftFileQueue label="제출 파일 추가" accept=".pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" files={submissionFiles} onChange={setSubmissionFiles} /></WorkspaceSection>
-    <WorkspaceSection title="채용공고 자료" open><DraftFileQueue label="채용공고 자료 추가" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" files={postingFiles} onChange={setPostingFiles} pasteImages /></WorkspaceSection>
 
     {error && <p role="alert" className="form-error workspace-feedback">{error}</p>}
     {feedback && <p role="status" className="success-message workspace-feedback">{feedback}</p>}

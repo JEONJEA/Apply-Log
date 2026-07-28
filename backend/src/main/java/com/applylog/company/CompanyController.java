@@ -7,6 +7,10 @@ import com.applylog.company.dto.CompanyCreateRequest;
 import com.applylog.company.dto.CompanyResponse;
 import com.applylog.company.dto.CompanyUpdateRequest;
 import com.applylog.global.pagination.PageResponse;
+import com.applylog.trash.TrashService;
+import com.applylog.trash.dto.CompanyDeletionPreviewResponse;
+import com.applylog.trash.dto.CompanyTrashRequest;
+import com.applylog.trash.dto.CompanyTrashResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -29,9 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/companies")
 public class CompanyController {
     private final CompanyService companyService;
+    private final TrashService trashService;
 
-    public CompanyController(CompanyService companyService) {
+    public CompanyController(CompanyService companyService, TrashService trashService) {
         this.companyService = companyService;
+        this.trashService = trashService;
     }
 
     @PostMapping
@@ -62,7 +68,20 @@ public class CompanyController {
 
     @DeleteMapping("/{companyId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID companyId) {
-        companyService.delete(principal.userId(), companyId);
+        trashService.moveToTrashLegacy(principal.userId(), companyId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{companyId}/deletion-preview")
+    public CompanyDeletionPreviewResponse deletionPreview(@AuthenticationPrincipal UserPrincipal principal,
+                                                           @PathVariable UUID companyId) {
+        return trashService.preview(principal.userId(), companyId);
+    }
+
+    @PostMapping("/{companyId}/trash")
+    public CompanyTrashResponse moveToTrash(@AuthenticationPrincipal UserPrincipal principal,
+                                            @PathVariable UUID companyId,
+                                            @Valid @RequestBody CompanyTrashRequest request) {
+        return trashService.moveToTrash(principal.userId(), companyId, request.confirmationName());
     }
 }

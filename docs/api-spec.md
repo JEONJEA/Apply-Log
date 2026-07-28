@@ -12,7 +12,7 @@
 - 요청 DTO와 응답 DTO, 목록 항목과 상세 응답을 분리한다.
 - 프론트엔드는 백엔드 Entity 전체를 알 필요가 없다. API는 화면에 필요한 필드만 노출한다.
 - `storageKey`, `passwordHash`, 내부 연관관계와 서버 전용 필드는 응답하지 않는다.
-- MVP 삭제는 물리 삭제이며 성공 시 `204 No Content`를 반환한다.
+- 개별 자원 삭제는 기존 물리 삭제를 유지한다. 기업 삭제는 확인형 휴지통 API를 사용하며 30일 뒤 자동 영구 삭제한다.
 - 사용자가 소유하지 않은 자원은 정보 노출 방지를 위해 존재하지 않는 자원과 동일하게 `404 Not Found`로 처리한다.
 
 ## 2. 공통 형식
@@ -161,6 +161,8 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 | `GET /companies/{companyId}` | O | `companyId: UUID` | 없음 | 없음 | `200 CompanyResponse` | 401, 404 |
 | `PATCH /companies/{companyId}` | O | `companyId: UUID` | 없음 | `CompanyUpdateRequest` | `200 CompanyResponse` | 400, 401, 404 |
 | `DELETE /companies/{companyId}` | O | `companyId: UUID` | 없음 | 없음 | `204` | 401, 404, 409 |
+| `GET /companies/{companyId}/deletion-preview` | O | `companyId: UUID` | 없음 | 없음 | `200 CompanyDeletionPreviewResponse` | 401, 404 |
+| `POST /companies/{companyId}/trash` | O | `companyId: UUID` | 없음 | `CompanyTrashRequest` | `200 CompanyTrashResponse` | 400, 401, 404, 409 |
 
 기업 생성 요청:
 
@@ -182,7 +184,19 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-기업 목록과 상세는 현재 `CompanyResponse`를 공통으로 사용하며 `id`, `name`, `memo`, `createdAt`, `updatedAt`을 반환한다. 연결된 채용공고가 있으면 삭제는 `409 RESOURCE_CONFLICT`다. 같은 사용자의 동일 기업명 중복은 허용한다.
+기업 목록과 상세는 현재 `CompanyResponse`를 공통으로 사용하며 `id`, `name`, `memo`, `createdAt`, `updatedAt`을 반환한다. 같은 사용자의 동일 기업명 중복은 허용한다. `POST /trash`의 `confirmationName`은 앞뒤 공백 제거 후 서버 기업명과 정확히 일치해야 한다. 응답은 `deletionGroupId`, 기업 ID·이름, `deletedAt`, `purgeAt`, `retentionDays`를 반환한다. 기존 `DELETE`는 하위 공고가 없는 기업만 휴지통으로 이동하는 호환 API이며 하위 공고가 있으면 새 확인형 API 사용을 요구하는 `409`다.
+
+삭제 미리보기는 기업 ID·이름, 채용공고·지원·전형·자기소개서 문항·답변·제출 파일·공고 자료 개수(0 포함), `retentionDays=30`, 실행 시점 기준 예상 `purgeAt`을 반환한다. 두 API 모두 현재 사용자 소유권을 확인한다.
+
+### 5.1 사용자 휴지통 API
+
+| 메서드·경로 | 인증 | 성공 | 주요 오류 |
+|---|---:|---|---|
+| `GET /trash/companies` | O | `200 TrashCompanyResponse[]` | 401 |
+| `GET /trash/companies/{deletionGroupId}` | O | `200 TrashCompanyResponse` | 401, 404 |
+| `POST /trash/companies/{deletionGroupId}/restore` | O | `200 CompanyRestoreResponse` | 401, 404, 409 |
+
+목록·상세는 기업명, 삭제·영구 삭제 예정 시각, 올림 계산한 남은 보관 일수, 자원별 개수, 전체 파일 개수와 복구 가능 여부만 반환한다. 본문이나 `storageKey`는 노출하지 않는다. 다른 사용자 그룹과 `TRASHED`가 아닌 그룹은 일반 조회에서 `404`다. 복구는 `TRASHED`, `now < purgeAt`, 그룹 행 개수 일치와 실제 파일 존재를 모두 요구하며 전체 삭제 필드를 원자적으로 초기화한다.
 
 ## 6. 채용공고 API
 
@@ -204,7 +218,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "recruitmentStartAt": "2026-07-01T09:00:00+09:00",
   "recruitmentDeadlineAt": "2026-07-31T18:00:00+09:00",
   "sourceUrl": "https://example.com/jobs/1",
-  "originalContent": "채용공고 원문"
+  "originalContent": "채용공고 원본 텍스트"
 }
 ```
 
@@ -222,7 +236,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
   "recruitmentStartAt": "2026-07-01T00:00:00Z",
   "recruitmentDeadlineAt": "2026-07-31T09:00:00Z",
   "sourceUrl": "https://example.com/jobs/1",
-  "originalContent": "채용공고 원문",
+  "originalContent": "채용공고 원본 텍스트",
   "createdAt": "2026-07-01T00:00:00Z",
   "updatedAt": "2026-07-16T09:00:00Z"
 }
@@ -230,7 +244,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 `JobPostingSummary`는 `id`, `companyId`, `companyName`, `title`, `position`, `recruitmentStartAt`, `recruitmentDeadlineAt`, `sourceUrl`, `createdAt`, `updatedAt`을 반환하며 `originalContent`는 포함하지 않는다. 상세는 같은 필드와 `originalContent`를 반환한다. 기업 연결 외 공고 세부 필드는 모두 `null` 가능하다. 같은 사용자의 지원 기록이 연결된 채용공고 삭제는 `409 RESOURCE_CONFLICT`와 `연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.` 메시지를 반환한다. 지원 기록을 삭제한 뒤에는 채용공고를 물리 삭제할 수 있으며 연결 첨부파일의 실제 파일과 메타데이터도 함께 삭제한다.
 
-## 7. 채용공고 첨부파일 API
+## 7. 채용공고 원본 파일 API
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
@@ -263,7 +277,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 `description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다. 미리보기는 PNG, JPEG, WEBP, PDF, TXT만 허용하고 같은 소유권 검증 후 원본 `Content-Type`, `Content-Length`, `Content-Disposition: inline`을 반환한다. 미지원 MIME은 `400`, 실제 파일 누락은 공통 저장소 오류로 처리한다.
 
-지원 상세의 전체 수정 UI는 별도 통합 API 없이 위 API를 조합한다. 변경된 기존 자료만 PATCH하고 신규 로컬 `File`만 POST한 뒤 삭제 예정 자료만 DELETE한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 사용하므로 일부 실패 재시도에서 성공한 파일을 중복 업로드하지 않는다.
+지원 상세의 전체 수정 UI는 별도 통합 API 없이 `PATCH /job-postings/{id}`의 `originalContent`와 위 파일 API를 조합한다. 채용공고 기본 정보 → 원본 텍스트 → 기존 원본 파일 메타데이터 → 신규 원본 파일 → 삭제 예정 원본 파일 순으로 처리한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 사용하므로 일부 실패 재시도에서 성공한 파일을 중복 업로드하지 않는다.
 
 ## 8. 지원 기록 API
 
@@ -434,7 +448,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 경로는 반환하지 않는다. URL의 파일 소속이 다르거나 부모 지원 기록을 소유하지 않으면 `404`다. 다운로드 헤더 규칙은 채용공고 첨부파일과 같다.
+`description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 경로는 반환하지 않는다. URL의 파일 소속이 다르거나 부모 지원 기록을 소유하지 않으면 `404`다. 다운로드 헤더 규칙은 채용공고 원본 파일과 같다.
 
 지원 상세의 전체 수정 UI는 변경된 기존 파일만 PATCH하고 신규 로컬 `File`만 POST한 뒤 삭제 예정 파일만 DELETE한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 전환하며, 파일별 실패가 발생해도 성공 기준선과 실패한 로컬 입력을 함께 유지해 안전하게 재시도한다. 이는 프론트엔드 저장 조합 규칙이며 REST 계약 변경은 아니다.
 

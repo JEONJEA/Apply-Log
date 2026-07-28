@@ -20,6 +20,7 @@ import com.applylog.user.UserRole;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -31,6 +32,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -41,17 +43,34 @@ class CompanyIntegrationTest {
     @Autowired UserRepository userRepository;
     @Autowired CompanyRepository companyRepository;
     @Autowired JobPostingRepository jobPostingRepository;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
     private User other;
 
     @BeforeEach
     void setUp() {
-        jobPostingRepository.deleteAll();
-        companyRepository.deleteAll();
-        userRepository.deleteAll();
+        clearDatabase();
         owner = userRepository.save(User.create("owner@example.com", "hash"));
         other = userRepository.save(User.create("other@example.com", "hash"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        clearDatabase();
+    }
+
+    private void clearDatabase() {
+        jdbc.update("delete from cover_letter_answers");
+        jdbc.update("delete from cover_letter_questions");
+        jdbc.update("delete from recruitment_stages");
+        jdbc.update("delete from submission_files");
+        jdbc.update("delete from applications");
+        jdbc.update("delete from job_posting_attachments");
+        jdbc.update("delete from job_postings");
+        jdbc.update("delete from companies");
+        jdbc.update("delete from trash_deletion_groups");
+        userRepository.deleteAll();
     }
 
     @Test
@@ -114,7 +133,7 @@ class CompanyIntegrationTest {
     }
 
     @Test
-    void rejectsDeletingCompanyWithJobPostings() throws Exception {
+    void legacyDeleteWithJobPostingRequiresNewConfirmedTrashApi() throws Exception {
         UUID id = create(owner, "Used", null);
         Company company = companyRepository.findById(id).orElseThrow();
         jobPostingRepository.save(JobPosting.create(

@@ -67,3 +67,7 @@ export function rememberApplicationVisit(userId: string, application: Applicatio
   }
   return visit
 }
+
+export async function pruneRecentApplicationVisits(userId: string) {
+  await getRecentApplicationVisits(userId)
+}

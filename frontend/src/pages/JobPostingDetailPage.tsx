@@ -4,7 +4,7 @@ import { getApiError } from '../api/errors'
 import { useCompaniesQuery } from '../features/companies/hooks'
 import { JobPostingForm, toFormDate } from '../features/job-postings/components/JobPostingForm'
 import { useDeleteJobPostingMutation, useJobPostingQuery, useUpdateJobPostingMutation } from '../features/job-postings/hooks'
-import { JobPostingAttachmentsSection } from '../features/job-posting-attachments/components/JobPostingAttachmentsSection'
+import { JobPostingSourceSection } from '../features/job-posting-attachments/components/JobPostingSourceSection'
 
 export function JobPostingDetailPage() {
   const { jobPostingId = '' } = useParams()
@@ -44,11 +44,10 @@ export function JobPostingDetailPage() {
         <p><strong>모집 시작</strong> {value.recruitmentStartAt ? new Date(value.recruitmentStartAt).toLocaleString('ko-KR') : '미입력'}</p>
         <p><strong>모집 마감</strong> {value.recruitmentDeadlineAt ? new Date(value.recruitmentDeadlineAt).toLocaleString('ko-KR') : '미입력'}</p>
         <p><strong>공고 URL</strong> {value.sourceUrl ? <a href={value.sourceUrl} target="_blank" rel="noreferrer">원문 열기</a> : '미입력'}</p>
-        <h2>저장한 채용공고 원문</h2><pre className="original-content">{value.originalContent || '저장된 원문이 없습니다.'}</pre>
         <div className="button-row"><button onClick={() => setEditing(true)}>수정</button><button className="danger" onClick={handleDelete}>삭제</button></div>
         {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
       </>}
     </div>
-    <JobPostingAttachmentsSection jobPostingId={value.id} />
+    {!editing && <JobPostingSourceSection jobPostingId={value.id} originalContent={value.originalContent} />}
   </section>
 }

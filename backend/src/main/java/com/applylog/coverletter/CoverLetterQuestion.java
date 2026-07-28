@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.applylog.application.Application;
+import com.applylog.trash.TrashableEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,8 +21,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
+@DynamicUpdate
+@SQLRestriction("deleted_at is null")
 @Table(name = "cover_letter_questions",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_cover_letter_questions_application_sequence",
@@ -29,7 +34,7 @@ import jakarta.persistence.UniqueConstraint;
         indexes = @Index(
                 name = "idx_cover_letter_questions_application_sequence",
                 columnList = "application_id, question_sequence"))
-public class CoverLetterQuestion {
+public class CoverLetterQuestion extends TrashableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

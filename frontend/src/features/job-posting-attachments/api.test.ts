@@ -2,7 +2,7 @@ import MockAdapter from 'axios-mock-adapter'
 import { apiClient } from '../../api/client'
 import { uploadJobPostingAttachment } from './api'
 
-it('채용공고 첨부파일을 독립된 multipart API로 전송한다', async () => {
+it('채용공고 원본 파일을 독립된 multipart API로 전송한다', async () => {
   const mock = new MockAdapter(apiClient)
   mock.onPost('/job-postings/posting-1/attachments').reply((config) => {
     const form = config.data as FormData

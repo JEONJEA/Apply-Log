@@ -136,6 +136,34 @@ a {
   background: rgb(15 23 42 / 78%);
 }
 
+.modal-backdrop {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 70%);
+}
+
+.confirmation-modal {
+  width: min(100%, 36rem);
+  max-height: 92vh;
+  padding: 1.5rem;
+  overflow: auto;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%);
+}
+
+.confirmation-modal h2 { margin-top: 0; }
+.deletion-counts { padding-left: 1.5rem; }
+.confirmation-field { display: grid; gap: 0.5rem; font-weight: 700; }
+.confirmation-field input { width: 100%; padding: 0.7rem; border: 1px solid #94a3b8; border-radius: 0.375rem; font: inherit; }
+.modal-actions { justify-content: flex-end; margin-top: 1.25rem; }
+.trash-expiring { border: 2px solid #b45309; }
+.trash-expiring strong { color: #92400e; }
+
 .preview-modal {
   display: grid;
   max-width: min(96vw, 90rem);
@@ -835,6 +863,31 @@ a {
   word-break: break-word;
   white-space: pre-wrap;
   font-family: inherit;
+}
+
+.job-posting-source {
+  display: grid;
+  gap: 1rem;
+}
+
+.job-posting-source > h2,
+.job-posting-source-part > h3 {
+  margin: 0;
+}
+
+.job-posting-source-part {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.625rem;
+  background: #f8fafc;
+}
+
+.source-text-label textarea {
+  width: 100%;
+  min-height: 14rem;
+  resize: vertical;
 }
 
 .search-condition {

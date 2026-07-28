@@ -73,7 +73,7 @@ features/applications/
 
 - `auth/`: 로그인, 회원가입, 토큰 재발급·로그아웃과 인증 UI
 - `companies/`: 기업 목록·상세·폼
-- `job-postings/`: 채용공고 원문·일정·폼
+- `job-postings/`: 채용공고 원본 텍스트·일정·폼
 - `job-posting-attachments/`: `JobPostingAttachment` 업로드·목록·다운로드·수정·삭제
 - `applications/`: 지원 목록·필터·등록·상세 기본 정보와 전체 상태
 - `recruitment-stages/`: 전형 목록·타임라인·폼과 단계 상태
@@ -121,13 +121,14 @@ features/applications/
 | `/signup` | SignupPage | X | 회원가입 |
 | `/dashboard` | DashboardPage | O | 지원 요약, 상태 현황, 마감 공고, 예정 전형과 최근 지원 |
 | `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
-| `/applications/new` | ApplicationCreatePage | O | 기업·공고 선택/생성과 후속 자원을 한 페이지에서 관리하는 통합 등록 |
-| `/applications/:applicationId` | ApplicationDetailPage | O | 지원 기본 정보·전형·자기소개서·제출 파일, 연결 자원, 수정·삭제 |
+| `/applications/new` | ApplicationCreatePage | O | 기업·공고 선택/생성, 채용공고 원본과 후속 자원을 한 페이지에서 관리하는 통합 등록 |
+| `/applications/:applicationId` | ApplicationDetailPage | O | 채용공고 원본·지원 기본 정보·전형·자기소개서·제출 파일, 연결 자원, 수정·삭제 |
 | `/companies` | CompaniesPage | O | 기업 목록과 등록 |
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
-| `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 공고 원문과 첨부파일 |
+| `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 채용공고 원본 텍스트와 원본 파일 |
+| `/trash` | TrashPage | O | 기업 삭제 그룹 목록과 전체 복구 |
 
-지원 상세는 `ApplicationDetailPage`와 `features/application-workspace/hooks/useApplicationEditor.ts`를 조합한다. 훅은 지원·채용공고·전형·자기소개서·제출 파일·채용공고 첨부자료의 서버 값을 하나의 편집 초안으로 복사하고 서버 ID, 임시 ID, 삭제 예정 상태와 항목별 저장 기준선을 관리한다. `SubmissionFilesSection`과 `JobPostingAttachmentsSection`은 조회 모드에서 Query·다운로드·서버 Blob 미리보기를 사용하고, 수정 모드에서는 훅이 전달한 초안만 변경해 자체 Mutation을 실행하지 않는다. 전체 저장은 변경된 채용공고, 지원, 전형, 자기소개서, 제출 파일, 채용공고 첨부자료 순으로 기존 API를 호출한다. 신규 문항이나 파일 생성 성공 뒤 후속 항목이 실패하면 실제 서버 ID와 기준선을 남겨 재시도에서 중복 생성·업로드하지 않는다. 성공한 부분은 기준선을 갱신하고 실패한 `File`과 입력값은 보존한다. 성공 시 지원 상세·전형·자기소개서·채용공고·두 파일 목록·지원 목록·대시보드 Query를 무효화한다. 채용공고 상세는 기존 독립 첨부자료 관리 흐름을 유지한다.
+지원 상세는 `ApplicationDetailPage`와 `features/application-workspace/hooks/useApplicationEditor.ts`를 조합한다. 훅은 지원·채용공고·전형·자기소개서·제출 파일·채용공고 원본 파일의 서버 값을 하나의 편집 초안으로 복사하고 서버 ID, 임시 ID, 삭제 예정 상태와 항목별 저장 기준선을 관리한다. `JobPostingSourceSection`은 `originalContent` 입력/표시와 `JobPostingAttachmentsSection`을 한 카드로 조합한다. 파일 섹션은 조회 모드에서 Query·다운로드·서버 Blob 미리보기를 사용하고, 수정 모드에서는 훅이 전달한 초안만 변경해 자체 Mutation을 실행하지 않는다. 전체 저장은 채용공고 기본 정보 → 원본 텍스트 → 원본 파일 → 지원 → 전형 → 자기소개서 → 제출 파일 순으로 기존 API를 호출한다. 신규 문항이나 파일 생성 성공 뒤 후속 항목이 실패하면 실제 서버 ID와 기준선을 남겨 재시도에서 중복 생성·업로드하지 않는다. 성공한 부분은 기준선을 갱신하고 실패한 `File`과 입력값은 보존한다. 성공 시 관련 Query를 무효화하고 최종 성공 메시지 하나만 표시한다.
 
 파일 목록 Query Key에는 부모 ID를 포함한다. 업로드·수정·삭제 성공 시 해당 부모 파일 목록만 무효화한다. 다운로드는 공통 인증 Axios에서 `responseType: 'blob'`으로 받고 응답 `Content-Disposition` 파일명을 우선하며, Object URL은 클릭 직후 해제한다. 전체 수정에서 선택하거나 붙여넣은 신규 이미지·PDF는 훅이 소유한 로컬 Object URL로 미리보고, 항목 제거·취소·업로드 성공·unmount·초안 초기화 시 Set에서 한 번만 제거하고 `URL.revokeObjectURL`을 호출한다.
 
@@ -141,9 +142,11 @@ features/applications/
 
 지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 `applylog:recent-applications:{userId}` localStorage 키에 ID와 조회 시각만 저장한다. 대시보드는 각 ID를 상세 API로 재조회해 소유권이 확인된 응답의 표시 정보만 렌더링하고 실패 항목과 이전 공용 키를 제거한다.
 
+`features/trash`는 휴지통 API 타입·Query Key·목록/복구 Mutation을 소유하고 `TrashPage`가 이를 렌더링한다. 기업 삭제 성공 시 기업·공고·지원·대시보드·휴지통 Query를 무효화하고 기업 상세 캐시를 제거한 뒤 최근 본 ID를 상세 API로 재검증해 삭제된 지원을 localStorage에서 제거한다. 복구 성공 시 최근 본 기록은 되살리지 않고 동일 서버 Query만 갱신한다. `CompanyTrashDialog`는 모달 열린 동안 영향도를 조회하며 요청 중 닫기와 중복 제출을 막는다.
+
 대시보드는 `features/dashboard`의 타입, API, Query 훅과 섹션 컴포넌트를 조합한다. `GET /dashboard`를 한 번 호출하며 Application, JobPosting, RecruitmentStage 생성·수정·삭제 성공 후 `dashboardKeys.all`만 명시적으로 무효화한다. 상태 라벨은 `features/applications/labels`, 전형 라벨은 `features/recruitment-stages/labels`를 재사용한다.
 
-통합 지원 화면은 `features/application-workspace`의 접기·펼치기 UI와 기존 기업·공고·지원·전형·자기소개서·파일 API를 조합한다. 모든 섹션을 즉시 렌더링하고 ID가 필요한 하위 데이터와 File 객체는 컴포넌트 로컬 상태에 대기시킨다. 저장 시 기업 → 채용공고 → 지원을 만든 뒤 입력된 대기 항목만 순차 전송하므로 통합 POST API가 없다. Blob 미리보기 URL은 항목 제거 또는 unmount 시 해제한다.
+통합 지원 화면은 `features/application-workspace`의 접기·펼치기 UI와 기존 기업·공고·지원·전형·자기소개서·파일 API를 조합한다. 공고 URL 다음에 `채용공고 원본` 섹션을 두고 원본 텍스트, 이미지·PDF 선택, 설명, Ctrl+V와 로컬 미리보기를 함께 제공한다. ID가 필요한 원본 파일과 다른 하위 데이터는 컴포넌트 로컬 상태에 대기시키며 기업 → 채용공고(원본 텍스트 포함) → 지원 → 원본 파일과 입력된 하위 항목만 순차 전송한다. Blob 미리보기 URL은 항목 제거 또는 unmount 시 해제한다.
 
 ## 5. 데이터와 상태 관리
 
@@ -209,7 +212,7 @@ ApiError
 - 기능 컴포넌트는 도메인 동작과 해당 Query·Mutation을 연결한다.
 - 공통 컴포넌트는 도메인 타입을 알지 않는다.
 - 삭제와 중요한 상태 변경은 공통 확인 대화상자를 사용하되 문구와 영향은 기능에서 전달한다.
-- 사용자 입력 채용공고 원문과 자기소개서 내용은 일반 텍스트로 렌더링한다. HTML 지원이 필요해질 때 별도 정제 정책을 설계한다.
+- 사용자 입력 채용공고 원본 텍스트와 자기소개서 내용은 일반 텍스트로 렌더링한다. HTML 지원이 필요해질 때 별도 정제 정책을 설계한다.
 
 ## 9. 테스트 전략
 

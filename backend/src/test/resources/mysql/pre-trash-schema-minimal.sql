@@ -1,0 +1,12 @@
+DROP DATABASE IF EXISTS applylog_migration_test;
+CREATE DATABASE applylog_migration_test CHARACTER SET utf8mb4;
+USE applylog_migration_test;
+CREATE TABLE users (id BINARY(16) PRIMARY KEY);
+CREATE TABLE companies (id BINARY(16) PRIMARY KEY);
+CREATE TABLE job_postings (id BINARY(16) PRIMARY KEY);
+CREATE TABLE applications (id BINARY(16) PRIMARY KEY);
+CREATE TABLE recruitment_stages (id BINARY(16) PRIMARY KEY);
+CREATE TABLE cover_letter_questions (id BINARY(16) PRIMARY KEY);
+CREATE TABLE cover_letter_answers (id BINARY(16) PRIMARY KEY);
+CREATE TABLE submission_files (id BINARY(16) PRIMARY KEY);
+CREATE TABLE job_posting_attachments (id BINARY(16) PRIMARY KEY);
