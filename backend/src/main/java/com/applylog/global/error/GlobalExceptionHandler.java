@@ -3,8 +3,6 @@ package com.applylog.global.error;
 import java.time.Instant;
 import java.util.List;
 
-import com.applylog.auth.DuplicateEmailException;
-import com.applylog.auth.InvalidCredentialsException;
 import com.applylog.auth.InvalidTokenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -14,6 +12,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -47,6 +46,20 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", exception.getMessage(), request.getRequestURI(), List.of());
     }
 
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNoResource(
+            NoResourceFoundException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "RESOURCE_NOT_FOUND",
+                "요청한 API를 찾을 수 없습니다.",
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
     @ExceptionHandler(ResourceConflictException.class)
     public ResponseEntity<ApiErrorResponse> handleConflict(ResourceConflictException exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.CONFLICT, "RESOURCE_CONFLICT", exception.getMessage(), request.getRequestURI(), List.of());
@@ -71,34 +84,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleMalformedInput(Exception exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청값의 형식이 올바르지 않습니다.",
                 request.getRequestURI(), List.of());
-    }
-
-    @ExceptionHandler(DuplicateEmailException.class)
-    public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(
-            DuplicateEmailException exception,
-            HttpServletRequest request
-    ) {
-        return buildResponse(
-                HttpStatus.CONFLICT,
-                "DUPLICATE_EMAIL",
-                exception.getMessage(),
-                request.getRequestURI(),
-                List.of()
-        );
-    }
-
-    @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(
-            InvalidCredentialsException exception,
-            HttpServletRequest request
-    ) {
-        return buildResponse(
-                HttpStatus.UNAUTHORIZED,
-                "INVALID_CREDENTIALS",
-                exception.getMessage(),
-                request.getRequestURI(),
-                List.of()
-        );
     }
 
     @ExceptionHandler(InvalidTokenException.class)

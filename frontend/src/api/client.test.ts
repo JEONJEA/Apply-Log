@@ -49,6 +49,49 @@ it('동시 401 응답이 하나의 재발급 요청을 공유하고 원 요청�
   expect(tokenStorage.getRefreshToken()).toBe('new-refresh')
 })
 
+it('새로고침으로 액세스 토큰 메모리가 비어도 세션의 리프레시 토큰으로 인증을 복구한다', async () => {
+  window.sessionStorage.setItem('applylog.refreshToken', oldTokens.refreshToken)
+  expect(tokenStorage.getAccessToken()).toBeNull()
+
+  let refreshCalls = 0
+  refreshMock.onPost('/auth/refresh').reply(() => {
+    refreshCalls += 1
+    return [200, newTokens]
+  })
+  apiMock.onGet('/users/me').reply((config) =>
+    config.headers?.Authorization === 'Bearer new-access'
+      ? [200, { email: 'user@example.com' }]
+      : [401, { code: 'UNAUTHORIZED' }],
+  )
+
+  const response = await apiClient.get('/users/me')
+
+  expect(response.status).toBe(200)
+  expect(refreshCalls).toBe(1)
+  expect(tokenStorage.getAccessToken()).toBe('new-access')
+  expect(tokenStorage.getRefreshToken()).toBe('new-refresh')
+})
+
+it('재발급 후 재시도도 401이면 추가 재발급 없이 세션을 종료한다', async () => {
+  tokenStorage.setTokens(oldTokens)
+  let protectedCalls = 0
+  let refreshCalls = 0
+  apiMock.onGet('/users/me').reply(() => {
+    protectedCalls += 1
+    return [401, { code: 'UNAUTHORIZED' }]
+  })
+  refreshMock.onPost('/auth/refresh').reply(() => {
+    refreshCalls += 1
+    return [200, newTokens]
+  })
+
+  await expect(apiClient.get('/users/me')).rejects.toBeDefined()
+
+  expect(protectedCalls).toBe(2)
+  expect(refreshCalls).toBe(1)
+  expect(tokenStorage.hasSession()).toBe(false)
+})
+
 it('재발급 실패 시 토큰을 정리하고 세션 만료를 알린다', async () => {
   tokenStorage.setTokens(oldTokens)
   const expired = vi.fn()

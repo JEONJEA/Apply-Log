@@ -13,24 +13,23 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(
-        name = "users",
-        uniqueConstraints = @UniqueConstraint(name = "uk_users_email", columnNames = "email")
-)
+@Table(name = "users")
 public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, length = 320)
+    @Column(length = 320)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 100)
-    private String passwordHash;
+    @Column(nullable = false, length = 100)
+    private String name;
+
+    @Column(name = "profile_image_url", length = 2048)
+    private String profileImageUrl;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -45,14 +44,21 @@ public class User {
     protected User() {
     }
 
-    private User(String email, String passwordHash) {
+    private User(String email, String name, String profileImageUrl) {
         this.email = email;
-        this.passwordHash = passwordHash;
+        this.name = name;
+        this.profileImageUrl = profileImageUrl;
         this.role = UserRole.USER;
     }
 
-    public static User create(String normalizedEmail, String passwordHash) {
-        return new User(normalizedEmail, passwordHash);
+    public static User createSocial(String email, String name, String profileImageUrl) {
+        return new User(email, name, profileImageUrl);
+    }
+
+    public void updateProfile(String email, String name, String profileImageUrl) {
+        this.email = email;
+        this.name = name;
+        this.profileImageUrl = profileImageUrl;
     }
 
     @PrePersist
@@ -75,8 +81,12 @@ public class User {
         return email;
     }
 
-    public String getPasswordHash() {
-        return passwordHash;
+    public String getName() {
+        return name;
+    }
+
+    public String getProfileImageUrl() {
+        return profileImageUrl;
     }
 
     public UserRole getRole() {

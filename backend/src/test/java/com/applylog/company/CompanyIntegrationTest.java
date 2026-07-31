@@ -51,8 +51,8 @@ class CompanyIntegrationTest {
     @BeforeEach
     void setUp() {
         clearDatabase();
-        owner = userRepository.save(User.create("owner@example.com", "hash"));
-        other = userRepository.save(User.create("other@example.com", "hash"));
+        owner = userRepository.save(User.createSocial("owner@example.com", "Owner", null));
+        other = userRepository.save(User.createSocial("other@example.com", "Other", null));
     }
 
     @AfterEach

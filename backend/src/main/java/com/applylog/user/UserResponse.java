@@ -1,10 +1,28 @@
 package com.applylog.user;
 
+import java.util.List;
 import java.util.UUID;
 
-public record UserResponse(UUID id, String email, UserRole role) {
+import com.applylog.social.SocialAccount;
+import com.applylog.social.SocialProvider;
 
-    public static UserResponse from(User user) {
-        return new UserResponse(user.getId(), user.getEmail(), user.getRole());
+public record UserResponse(
+        UUID id,
+        String email,
+        String name,
+        String profileImageUrl,
+        List<SocialProvider> providers,
+        UserRole role
+) {
+
+    public static UserResponse from(User user, List<SocialAccount> socialAccounts) {
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getName(),
+                user.getProfileImageUrl(),
+                socialAccounts.stream().map(SocialAccount::getProvider).toList(),
+                user.getRole()
+        );
     }
 }

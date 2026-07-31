@@ -43,7 +43,10 @@ export function DashboardPage() {
       <header className="dashboard-header">
         <div>
           <h1>지원 대시보드</h1>
-          <p className="muted">로그인 사용자: <strong>{currentUser.data?.email}</strong></p>
+          <p className="muted">
+            로그인 사용자: <strong>{currentUser.data?.name || '사용자'}</strong>
+            {currentUser.data?.email ? <span> · {currentUser.data.email}</span> : null}
+          </p>
         </div>
         <QuickActions />
       </header>

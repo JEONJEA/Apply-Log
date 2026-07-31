@@ -9,6 +9,22 @@
 - API 실패 시 입력값을 가능한 한 유지하고 재시도 또는 복구 방법을 제공한다.
 - 존재하지 않거나 소유하지 않은 자원은 같은 Not Found 경험으로 처리한다.
 
+### 1.1 소셜 로그인과 최초 가입
+
+```text
+/login에서 Google 또는 Naver 선택
+→ Backend Authorization Code 로그인과 state 검증
+→ provider + providerUserId로 SocialAccount 조회
+→ 최초면 User·SocialAccount를 한 트랜잭션에서 생성
+→ Backend가 Redis TTL 일회용 code 발급
+→ /oauth/callback?code=...
+→ Frontend가 URL query 제거 후 code 1회 교환
+→ ApplyLog JWT 저장·현재 사용자 조회
+→ /dashboard
+```
+
+Google은 검증된 `sub`, Naver는 `response.id`가 없으면 실패한다. 이메일·이름·이미지 누락은 로그인을 막지 않고 표시 이름과 기본 아바타를 사용한다. 같은 이메일의 Google·Naver 계정은 병합하지 않는다. 취소, state 불일치, 공급자 오류와 내부 처리 실패는 `/login?error=oauth_failed`로 이동해 일반 메시지만 표시한다.
+
 ## 2. 지원 등록 흐름
 
 ```text
@@ -219,8 +235,9 @@
 최근 본 지원 기록은 기업 삭제 성공 시 서버 재검증으로 제거하고 복구 시 자동 복원하지 않는다. 다른 사용자의 기업 또는 삭제 그룹은 항상 `404`로 숨긴다.
 
 ```text
-/login ──성공──> /dashboard
-/signup ──성공──> /login
+/login ──공급자 선택──> Backend OAuth
+Backend OAuth ──성공 code──> /oauth/callback
+/oauth/callback ──교환 성공──> /dashboard
 /dashboard ──기업 관리──> /companies
 /dashboard ──새 지원 등록──> /applications/new
 /보호 화면 ──공통 홈──> /dashboard

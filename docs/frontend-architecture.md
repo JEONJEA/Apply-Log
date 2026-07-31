@@ -51,7 +51,7 @@ frontend/src/
 
 예상 페이지:
 
-- `LoginPage`, `SignupPage`, `DashboardPage`
+- `LoginPage`, `OAuthCallbackPage`, `DashboardPage`
 - `ApplicationsPage`, `ApplicationCreatePage`, `ApplicationDetailPage`
 - `CompanyListPage`, `CompanyDetailPage`
 - `JobPostingDetailPage`
@@ -71,7 +71,7 @@ features/applications/
 └─ types.ts
 ```
 
-- `auth/`: 로그인, 회원가입, 토큰 재발급·로그아웃과 인증 UI
+- `auth/`: OAuth code 교환, 현재 사용자, 토큰 재발급·로그아웃과 인증 UI
 - `companies/`: 기업 목록·상세·폼
 - `job-postings/`: 채용공고 원본 텍스트·일정·폼
 - `job-posting-attachments/`: `JobPostingAttachment` 업로드·목록·다운로드·수정·삭제
@@ -117,8 +117,8 @@ features/applications/
 
 | 경로 | 페이지 | 인증 | 설명 |
 |---|---|---:|---|
-| `/login` | LoginPage | X | 로그인 |
-| `/signup` | SignupPage | X | 회원가입 |
+| `/login` | LoginPage | X | Google·Naver 소셜 로그인 |
+| `/oauth/callback` | OAuthCallbackPage | X | 일회용 OAuth code 교환 |
 | `/dashboard` | DashboardPage | O | 지원 요약, 상태 현황, 마감 공고, 예정 전형과 최근 지원 |
 | `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
 | `/applications/new` | ApplicationCreatePage | O | 기업·공고 선택/생성, 채용공고 원본과 후속 자원을 한 페이지에서 관리하는 통합 등록 |
@@ -134,9 +134,9 @@ features/applications/
 
 `features/cover-letters/`는 API 타입과 호출, `applicationId`를 포함한 Query Key·Mutation, Zod 스키마, 상태 라벨, Unicode 코드 포인트 유틸리티, 문항·답변 폼과 섹션을 소유한다. 모든 성공 Mutation은 해당 지원의 문항 목록 Query를 무효화한다. 답변 서버 상태를 페이지 컴포넌트나 별도 전역 상태에 복제하지 않는다.
 
-알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. 현재 인증 MVP는 로그인 성공 후 `/dashboard`로 이동하며, 원래 보호 경로 복귀는 보호 화면이 늘어나는 단계에서 안전한 내부 경로만 허용하는 방식으로 추가한다.
+알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. OAuth callback 성공 후 `/dashboard`로 이동한다.
 
-인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인·회원가입은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
+인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 
@@ -177,7 +177,7 @@ features/applications/
 - 모든 요청은 공통 Axios 인스턴스를 거친다.
 - API Base URL은 Vite 환경 변수에서 읽고 시작 시 누락을 검증한다.
 - 요청·응답 타입은 API 계약의 화면 공개 필드만 표현한다.
-- `storageKey`, `passwordHash`, 내부 감사 정보 등 화면에 필요 없는 서버 필드는 타입에 포함하지 않는다.
+- `storageKey`, `providerUserId`, 공급자 토큰과 내부 감사 정보 등 화면에 필요 없는 서버 필드는 타입에 포함하지 않는다.
 - 날짜는 네트워크 계층에서 문자열로 유지하고 표시·입력 경계에서 명시적으로 변환한다.
 - Enum은 문자열 리터럴 Union 또는 이에 준하는 명시적 타입으로 표현한다.
 - 상세 DTO와 목록 항목 DTO를 같은 타입으로 억지로 통합하지 않는다.
@@ -197,7 +197,8 @@ ApiError
 
 ## 7. 인증 경계
 
-- 현재 사용자는 TanStack Query로 조회하고 로그인·회원가입·로그아웃은 Mutation으로 처리한다. 페이지는 인증 API를 직접 호출하지 않는다.
+- 현재 사용자는 TanStack Query로 조회하고 OAuth code 교환과 로그아웃은 Mutation으로 처리한다.
+- `LoginPage`는 공급자 진입 URL로 브라우저를 이동하고 `OAuthCallbackPage`는 code를 URL에서 즉시 제거한 뒤 한 번만 교환한다.
 - 보호 라우트는 로컬 토큰 존재 여부와 현재 사용자 조회가 확인되는 동안 보호 화면을 렌더링하지 않는다.
 - 액세스 토큰은 공통 토큰 모듈의 메모리, 리프레시 토큰은 같은 모듈을 통해 현재 탭의 `sessionStorage`에 임시 저장한다.
 - `sessionStorage`는 XSS에 의해 읽힐 수 있으므로 최종 보안 정책이 아니며, 토큰 모듈과 API 계약을 HttpOnly Secure Cookie 방식으로 교체할 수 있도록 저장소 접근을 컴포넌트에서 분리한다.

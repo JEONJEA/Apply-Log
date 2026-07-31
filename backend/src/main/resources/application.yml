@@ -17,6 +17,13 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+  session:
+    timeout: 10m
+    redis:
+      namespace: applylog:session
+
+server:
+  forward-headers-strategy: framework
 
 app:
   jwt:
@@ -25,6 +32,11 @@ app:
     refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:1209600}s
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  oauth:
+    frontend-success-url: ${OAUTH_FRONTEND_SUCCESS_URL:http://localhost:5173/oauth/callback}
+    frontend-failure-url: ${OAUTH_FRONTEND_FAILURE_URL:http://localhost:5173/login}
+    allowed-redirect-origin: ${OAUTH_ALLOWED_REDIRECT_ORIGIN:http://localhost:5173}
+    authorization-code-ttl: ${OAUTH_CODE_TTL:120s}
   file-storage:
     root: ${FILE_STORAGE_ROOT:./data/files}
     max-file-size: 20MB
