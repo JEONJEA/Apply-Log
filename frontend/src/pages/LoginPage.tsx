@@ -1,42 +1,59 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Navigate, useSearchParams } from 'react-router-dom'
 
-import { getApiError } from '../features/auth/api'
-import { useLoginMutation } from '../features/auth/hooks'
-import { loginSchema, type LoginFormValues } from '../features/auth/schemas'
+import googleLogo from '../assets/auth/google-g.png'
+import naverLogo from '../assets/auth/naver-n.png'
+import { beginOAuthLogin, type OAuthProvider } from '../features/auth/api'
+import { useCurrentUserQuery } from '../features/auth/hooks'
 import { tokenStorage } from '../features/auth/tokenStorage'
 
 export function LoginPage() {
-  const navigate = useNavigate()
-  const login = useLoginMutation()
-  const form = useForm<LoginFormValues>({ resolver: zodResolver(loginSchema) })
+  const [searchParams] = useSearchParams()
+  const [pendingProvider, setPendingProvider] = useState<OAuthProvider | null>(null)
+  const hasSession = tokenStorage.hasSession()
+  const currentUser = useCurrentUserQuery(hasSession)
 
-  if (tokenStorage.hasSession()) return <Navigate to="/dashboard" replace />
+  if (hasSession && currentUser.isSuccess) {
+    return <Navigate to="/dashboard" replace />
+  }
 
-  const submit = form.handleSubmit(async (values) => {
-    try {
-      await login.mutateAsync(values)
-      navigate('/dashboard', { replace: true })
-    } catch {
-      // The mutation state renders the generic API authentication error.
-    }
-  })
+  const start = (provider: OAuthProvider) => {
+    if (pendingProvider) return
+    setPendingProvider(provider)
+    beginOAuthLogin(provider)
+  }
 
   return (
-    <section className="auth-card">
-      <h1>로그인</h1>
-      <form onSubmit={submit} noValidate>
-        <label htmlFor="login-email">이메일</label>
-        <input id="login-email" type="email" autoComplete="email" {...form.register('email')} />
-        {form.formState.errors.email && <p className="field-error">{form.formState.errors.email.message}</p>}
-        <label htmlFor="login-password">비밀번호</label>
-        <input id="login-password" type="password" autoComplete="current-password" {...form.register('password')} />
-        {form.formState.errors.password && <p className="field-error">{form.formState.errors.password.message}</p>}
-        {login.isError && <p className="form-error" role="alert">{getApiError(login.error)?.message ?? '로그인에 실패했습니다.'}</p>}
-        <button type="submit" disabled={login.isPending}>로그인</button>
-      </form>
-      <p>계정이 없나요? <Link to="/signup">회원가입</Link></p>
-    </section>
+    <main className="social-login-page">
+      <section className="social-login-card" aria-labelledby="login-title">
+        <p className="social-login-eyebrow">ApplyLog</p>
+        <h1 id="login-title">지원 기록을 한곳에서 관리하세요.</h1>
+        <p className="social-login-description">소셜 계정으로 안전하게 시작하고 모든 지원 과정을 놓치지 마세요.</p>
+        {searchParams.get('error') && (
+          <p className="form-error" role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>
+        )}
+        <div className="social-login-actions">
+          <button
+            type="button"
+            className="social-login-button google-login-button"
+            onClick={() => start('google')}
+            disabled={pendingProvider !== null}
+          >
+            <img src={googleLogo} alt="" />
+            <span>{pendingProvider === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}</span>
+          </button>
+          <button
+            type="button"
+            className="social-login-button naver-login-button"
+            onClick={() => start('naver')}
+            disabled={pendingProvider !== null}
+          >
+            <img src={naverLogo} alt="" />
+            <span>{pendingProvider === 'naver' ? '네이버로 이동 중…' : '네이버로 계속하기'}</span>
+          </button>
+        </div>
+        <p className="social-login-terms">계속하면 이용약관 및 개인정보처리방침에 동의하게 됩니다.</p>
+      </section>
+    </main>
   )
 }

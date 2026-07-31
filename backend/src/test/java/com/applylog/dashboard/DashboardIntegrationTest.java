@@ -74,8 +74,8 @@ class DashboardIntegrationTest {
         companyRepository.deleteAll();
         userRepository.deleteAll();
 
-        owner = userRepository.save(User.create("dashboard-owner@example.com", "hash"));
-        other = userRepository.save(User.create("dashboard-other@example.com", "hash"));
+        owner = userRepository.save(User.createSocial("dashboard-owner@example.com", "Owner", null));
+        other = userRepository.save(User.createSocial("dashboard-other@example.com", "Other", null));
         ownerCompany = companyRepository.save(Company.create(owner, "Owner Corp", null));
         otherCompany = companyRepository.save(Company.create(other, "Other Corp", null));
     }

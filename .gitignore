@@ -6,6 +6,7 @@
 # Backend
 backend/.gradle/
 backend/build/
+backend/bin/
 backend/out/
 backend/data/
 data/

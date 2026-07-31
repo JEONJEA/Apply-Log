@@ -94,8 +94,8 @@ class FileModuleIntegrationTest {
         companyRepository.deleteAll();
         userRepository.deleteAll();
 
-        owner = userRepository.save(User.create("owner-file@example.com", "hash"));
-        other = userRepository.save(User.create("other-file@example.com", "hash"));
+        owner = userRepository.save(User.createSocial("owner-file@example.com", "Owner", null));
+        other = userRepository.save(User.createSocial("other-file@example.com", "Other", null));
         Company company = companyRepository.save(Company.create(owner, "Apply Corp", null));
         Company otherCompany = companyRepository.save(Company.create(other, "Other Corp", null));
         JobPosting posting = jobPostingRepository.save(posting(owner, company, "Backend"));

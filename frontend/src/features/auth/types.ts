@@ -2,7 +2,10 @@ export type UserRole = 'USER'
 
 export interface CurrentUser {
   id: string
-  email: string
+  email: string | null
+  name: string
+  profileImageUrl: string | null
+  providers: Array<'GOOGLE' | 'NAVER'>
   role: UserRole
 }
 
@@ -12,10 +15,4 @@ export interface TokenResponse {
   accessTokenExpiresIn: number
   refreshToken: string
   refreshTokenExpiresIn: number
-}
-
-export interface SignupResponse {
-  id: string
-  email: string
-  createdAt: string
 }

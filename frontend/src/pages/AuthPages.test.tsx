@@ -7,11 +7,11 @@ import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { tokenStorage } from '../features/auth/tokenStorage'
 import { DashboardPage } from './DashboardPage'
 import { LoginPage } from './LoginPage'
-import { SignupPage } from './SignupPage'
+import { OAuthCallbackPage } from './OAuthCallbackPage'
 
 const apiMocks = vi.hoisted(() => ({
-  signup: vi.fn(),
-  login: vi.fn(),
+  beginOAuthLogin: vi.fn(),
+  exchangeOAuthCode: vi.fn(),
   logout: vi.fn(),
   getCurrentUser: vi.fn(),
   getDashboard: vi.fn(),
@@ -39,7 +39,14 @@ const tokens = {
   refreshToken: 'refresh-token',
   refreshTokenExpiresIn: 1209600,
 }
-const user = { id: '3f94b476-35b3-4f74-80e8-751676847b11', email: 'user@example.com', role: 'USER' as const }
+const user = {
+  id: '3f94b476-35b3-4f74-80e8-751676847b11',
+  email: 'user@example.com',
+  name: '지원자',
+  profileImageUrl: null,
+  providers: ['GOOGLE'],
+  role: 'USER' as const,
+}
 
 function renderRoutes(initialEntry: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -47,8 +54,8 @@ function renderRoutes(initialEntry: string) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/signup" element={<SignupPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
           <Route element={<ProtectedRoute />}>
             <Route element={<ProtectedLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
@@ -68,126 +75,97 @@ beforeEach(() => {
   apiMocks.getDashboard.mockResolvedValue(emptyDashboard)
 })
 
-it('회원가입 폼의 이메일, 비밀번호 정책과 확인 일치를 검증한다', async () => {
-  renderRoutes('/signup')
-  const requirements = screen.getByRole('list', { name: '비밀번호 조건' })
-  expect(requirements).toHaveTextContent('8자 이상 — 미충족')
-  expect(requirements).toHaveTextContent('72자 이하 — 충족')
-  expect(requirements).toHaveTextContent('영문 1자 이상 포함 — 미충족')
-  expect(requirements).toHaveTextContent('숫자 1자 이상 포함 — 미충족')
-  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'invalid' } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'short' } })
-  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'different' } })
-  fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
-
-  expect(await screen.findByText('올바른 이메일 형식을 입력해 주세요.')).toBeInTheDocument()
-  expect(screen.getByText('비밀번호는 8자 이상이어야 합니다.')).toBeInTheDocument()
-  expect(apiMocks.signup).not.toHaveBeenCalled()
-})
-
-it('회원가입 비밀번호 입력 중 조건별 충족 상태를 표시하고 올바른 이메일을 허용한다', async () => {
-  apiMocks.signup.mockResolvedValue({ id: 'user-1', email: 'user+test@example.com', createdAt: '2026-07-23T00:00:00Z' })
-  renderRoutes('/signup')
-  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: ' user+test@example.com ' } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } })
-  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'password123' } })
-  expect(screen.getByRole('list', { name: '비밀번호 조건' })).not.toHaveTextContent('미충족')
-  fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
-  await waitFor(() => expect(apiMocks.signup).toHaveBeenCalled())
-  expect(apiMocks.signup.mock.calls[0][0]).toEqual({ email: 'user+test@example.com', password: 'password123' })
-})
-
-it('중복 이메일 오류를 이메일 필드에 표시한다', async () => {
-  apiMocks.signup.mockRejectedValue({ apiError: { code: 'DUPLICATE_EMAIL', message: '이미 사용 중인 이메일입니다.' } })
-  renderRoutes('/signup')
-  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: user.email } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } })
-  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: 'password123' } })
-  fireEvent.click(screen.getByRole('button', { name: '회원가입' }))
-  expect(await screen.findByText('이미 사용 중인 이메일입니다.')).toBeInTheDocument()
-})
-
-it('로그인 폼을 검증한다', async () => {
+it('이메일과 비밀번호 없이 두 소셜 로그인 버튼만 표시한다', () => {
   renderRoutes('/login')
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-  expect(await screen.findByText('올바른 이메일 형식을 입력해 주세요.')).toBeInTheDocument()
-  expect(screen.getByText('비밀번호를 입력해 주세요.')).toBeInTheDocument()
-  expect(apiMocks.login).not.toHaveBeenCalled()
+
+  expect(screen.queryByLabelText('이메일')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('비밀번호')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '회원가입' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Google로 계속하기' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '네이버로 계속하기' })).toBeInTheDocument()
 })
 
-it('로그인 성공 후 보호 페이지로 이동해 현재 사용자 정보를 표시한다', async () => {
-  apiMocks.login.mockResolvedValue(tokens)
-  apiMocks.getCurrentUser.mockResolvedValue(user)
+it('각 공급자의 백엔드 OAuth 진입점을 시작하고 중복 클릭을 막는다', () => {
   renderRoutes('/login')
-  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: user.email } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } })
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }))
+  const google = screen.getByRole('button', { name: 'Google로 계속하기' })
 
-  expect(await screen.findByText(user.email)).toBeInTheDocument()
-  expect(await screen.findByRole('heading', { name: '지원 대시보드' })).toBeInTheDocument()
+  fireEvent.click(google)
+  fireEvent.click(screen.getByRole('button', { name: '네이버로 계속하기' }))
+
+  expect(apiMocks.beginOAuthLogin).toHaveBeenCalledTimes(1)
+  expect(apiMocks.beginOAuthLogin).toHaveBeenCalledWith('google')
+  expect(screen.getByRole('button', { name: 'Google로 이동 중…' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '네이버로 계속하기' })).toBeDisabled()
 })
 
-it('공개 로그인과 회원가입 화면에는 내비게이션을 표시하지 않는다', () => {
-  const loginView = renderRoutes('/login')
-  expect(screen.queryByRole('navigation', { name: '주요 메뉴' })).not.toBeInTheDocument()
-  loginView.unmount()
-
-  renderRoutes('/signup')
-  expect(screen.queryByRole('navigation', { name: '주요 메뉴' })).not.toBeInTheDocument()
+it('OAuth 실패 query에는 내부 원인 없이 일반 메시지를 표시한다', () => {
+  renderRoutes('/login?error=oauth_failed')
+  expect(screen.getByRole('alert')).toHaveTextContent('소셜 로그인에 실패했습니다. 다시 시도해 주세요.')
 })
 
-it('보호 페이지에 공통 내비게이션을 표시하고 현재 메뉴와 화면 이동을 제공한다', async () => {
+it('이미 로그인된 사용자는 대시보드로 이동한다', async () => {
   tokenStorage.setTokens(tokens)
   apiMocks.getCurrentUser.mockResolvedValue(user)
-  renderRoutes('/dashboard')
-
-  const navigation = await screen.findByRole('navigation', { name: '주요 메뉴' })
-  expect(navigation).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '홈' })).toHaveAttribute('aria-current', 'page')
-  expect(screen.getByRole('link', { name: '지원 현황' })).not.toHaveAttribute('aria-disabled')
-
-  fireEvent.click(screen.getByRole('link', { name: '기업별 보기' }))
-  expect(await screen.findByRole('heading', { name: '기업 관리' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '기업별 보기' })).toHaveAttribute('aria-current', 'page')
-
-  fireEvent.click(screen.getByRole('link', { name: '지원 현황' }))
-  expect(await screen.findByRole('heading', { name: '지원 현황' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '지원 현황' })).toHaveAttribute('aria-current', 'page')
-
-  fireEvent.click(screen.getByRole('link', { name: 'ApplyLog 홈' }))
-  expect(await screen.findByRole('heading', { name: '지원 대시보드' })).toBeInTheDocument()
-})
-
-it('로그인 실패의 통일된 오류 메시지를 표시한다', async () => {
-  apiMocks.login.mockRejectedValue({ apiError: { message: '이메일 또는 비밀번호가 올바르지 않습니다.' } })
   renderRoutes('/login')
-  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: user.email } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'wrong-password1' } })
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('이메일 또는 비밀번호가 올바르지 않습니다.')
+
+  expect(await screen.findByRole('navigation', { name: '주요 메뉴' })).toBeInTheDocument()
 })
 
-it('미인증 사용자의 보호 페이지 접근을 로그인으로 돌려보낸다', async () => {
+it('OAuth code를 한 번 교환하고 URL을 정리한 뒤 사용자 조회와 대시보드 이동을 수행한다', async () => {
+  apiMocks.exchangeOAuthCode.mockResolvedValue(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  const replaceState = vi.spyOn(window.history, 'replaceState')
+  renderRoutes('/oauth/callback?code=one-time-code')
+
+  await waitFor(() => expect(apiMocks.exchangeOAuthCode.mock.calls[0]?.[0]).toBe('one-time-code'))
+  expect(apiMocks.exchangeOAuthCode).toHaveBeenCalledTimes(1)
+  expect(replaceState).toHaveBeenCalledWith(null, '', '/oauth/callback')
+  expect(await screen.findByRole('heading', { name: '지원 대시보드' })).toBeInTheDocument()
+  expect(apiMocks.getCurrentUser).toHaveBeenCalled()
+  replaceState.mockRestore()
+})
+
+it('code 누락과 교환 실패를 안전한 재시도 화면으로 처리한다', async () => {
+  const missing = renderRoutes('/oauth/callback')
+  expect(await screen.findByRole('heading', { name: '로그인을 완료하지 못했습니다.' })).toBeInTheDocument()
+  expect(apiMocks.exchangeOAuthCode).not.toHaveBeenCalled()
+  missing.unmount()
+
+  apiMocks.exchangeOAuthCode.mockRejectedValue({ apiError: { code: 'INVALID_TOKEN' } })
+  renderRoutes('/oauth/callback?code=expired-or-used')
+  expect(await screen.findByRole('heading', { name: '로그인을 완료하지 못했습니다.' })).toBeInTheDocument()
+  expect(tokenStorage.hasSession()).toBe(false)
+})
+
+it('code 교환 후 사용자 조회 실패는 code 만료와 구분해 표시한다', async () => {
+  apiMocks.exchangeOAuthCode.mockResolvedValue(tokens)
+  apiMocks.getCurrentUser.mockRejectedValue(new Error('profile request failed'))
+  renderRoutes('/oauth/callback?code=valid-code')
+
+  expect(await screen.findByText('로그인 정보를 불러오지 못했습니다. 소셜 로그인을 다시 시도해 주세요.')).toBeInTheDocument()
+  expect(tokenStorage.hasSession()).toBe(false)
+})
+
+it('보호 페이지에 사용자 fallback과 공통 내비게이션을 표시한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue({ ...user, email: null, name: '네이버 사용자' })
   renderRoutes('/dashboard')
-  expect(await screen.findByRole('heading', { name: '로그인' })).toBeInTheDocument()
-  expect(apiMocks.getCurrentUser).not.toHaveBeenCalled()
+
+  expect(await screen.findByRole('navigation', { name: '주요 메뉴' })).toBeInTheDocument()
+  expect(screen.getAllByText('네이버 사용자').length).toBeGreaterThan(0)
+  expect(screen.queryByText('user@example.com')).not.toBeInTheDocument()
 })
 
-it('로그아웃 후 토큰을 정리하고 로그인으로 이동한다', async () => {
+it('미인증 접근과 로그아웃을 로그인 화면으로 돌려보낸다', async () => {
+  const unauthenticated = renderRoutes('/dashboard')
+  expect(await screen.findByText('지원 기록을 한곳에서 관리하세요.')).toBeInTheDocument()
+  unauthenticated.unmount()
+
   tokenStorage.setTokens(tokens)
   apiMocks.getCurrentUser.mockResolvedValue(user)
   apiMocks.logout.mockResolvedValue(undefined)
   renderRoutes('/dashboard')
   fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
-
-  expect(await screen.findByRole('heading', { name: '로그인' })).toBeInTheDocument()
+  expect(await screen.findByText('지원 기록을 한곳에서 관리하세요.')).toBeInTheDocument()
   await waitFor(() => expect(tokenStorage.hasSession()).toBe(false))
-})
-
-it('현재 사용자 확인이 끝내 실패하면 세션을 정리하고 로그인으로 이동한다', async () => {
-  tokenStorage.setTokens(tokens)
-  apiMocks.getCurrentUser.mockRejectedValue(new Error('refresh failed'))
-  renderRoutes('/dashboard')
-  expect(await screen.findByRole('heading', { name: '로그인' })).toBeInTheDocument()
-  expect(tokenStorage.hasSession()).toBe(false)
 })

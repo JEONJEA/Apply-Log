@@ -11,7 +11,7 @@
 - `null 가능`으로 표시한 필드만 JSON `null`을 반환할 수 있다. 목록은 데이터가 없으면 `null`이 아니라 빈 배열을 반환한다.
 - 요청 DTO와 응답 DTO, 목록 항목과 상세 응답을 분리한다.
 - 프론트엔드는 백엔드 Entity 전체를 알 필요가 없다. API는 화면에 필요한 필드만 노출한다.
-- `storageKey`, `passwordHash`, 내부 연관관계와 서버 전용 필드는 응답하지 않는다.
+- `storageKey`, `providerUserId`, 공급자 토큰, 내부 연관관계와 서버 전용 필드는 응답하지 않는다.
 - 개별 자원 삭제는 기존 물리 삭제를 유지한다. 기업 삭제는 확인형 휴지통 API를 사용하며 30일 뒤 자동 영구 삭제한다.
 - 사용자가 소유하지 않은 자원은 정보 노출 방지를 위해 존재하지 않는 자원과 동일하게 `404 Not Found`로 처리한다.
 
@@ -55,9 +55,9 @@
 | 상태 | 의미 | 대표 코드 |
 |---:|---|---|
 | 400 | 형식·검증 실패 | `INVALID_INPUT` |
-| 401 | 인증 없음·만료·실패 | `UNAUTHORIZED`, `INVALID_CREDENTIALS` |
+| 401 | 인증 없음·만료·교환 실패 | `UNAUTHORIZED`, `INVALID_TOKEN` |
 | 404 | 자원 없음 또는 소유권 없음 | `RESOURCE_NOT_FOUND` |
-| 409 | 이메일·순서 중복, 참조·상태 충돌 | `DUPLICATE_RESOURCE`, `RESOURCE_CONFLICT` |
+| 409 | 순서 중복, 참조·상태 충돌 | `DUPLICATE_RESOURCE`, `RESOURCE_CONFLICT` |
 | 400 | 파일 크기·확장자·MIME·파일명 검증 실패 | `INVALID_INPUT` |
 | 500 | 예상하지 못한 서버 오류 | `INTERNAL_ERROR` |
 
@@ -95,34 +95,31 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 
 | 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
 |---|---:|---|---|---|---|---|
-| `POST /auth/signup` | X | 없음 | 없음 | `SignupRequest` | `201 SignupResponse` | 400, 409 |
-| `POST /auth/login` | X | 없음 | 없음 | `LoginRequest` | `200 TokenResponse` | 400, 401 |
+| `GET /oauth2/authorization/google` | X | 없음 | 없음 | 없음 | Google Redirect | OAuth 오류 |
+| `GET /oauth2/authorization/naver` | X | 없음 | 없음 | 없음 | Naver Redirect | OAuth 오류 |
+| `GET /login/oauth2/code/{provider}` | X | `google`/`naver` | 공급자 `code`, `state` | 없음 | Frontend Redirect | OAuth 오류 |
+| `POST /auth/oauth/exchange` | X | 없음 | 없음 | `OAuthExchangeRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/refresh` | X | 없음 | 없음 | `RefreshRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/logout` | O | 없음 | 없음 | `RefreshRequest` | `204` | 401 |
 | `GET /users/me` | O | 없음 | 없음 | 없음 | `200 UserResponse` | 401 |
 
-요청 예시:
+OAuth 진입점과 공급자 callback은 `/api/v1` 바깥의 Spring Security 엔드포인트다. Google은 OIDC `openid profile email`, Naver는 `name email profile_image`를 요청한다. 공급자 callback 성공 시 고정된 프론트엔드 URL로 다음처럼 이동하며 JWT나 공급자 토큰을 URL에 넣지 않는다.
+
+```text
+http://localhost:5173/oauth/callback?code=<short-lived-one-time-code>
+```
+
+`OAuthExchangeRequest`:
 
 ```json
 {
-  "email": "user@example.com",
-  "password": "safe-pass123"
+  "code": "one-time-code"
 }
 ```
 
-`SignupRequest`와 `LoginRequest`는 같은 필드를 사용한다. 이메일과 비밀번호는 필수이며 `null`을 허용하지 않는다. 회원가입 이메일은 앞뒤 공백을 제거한 뒤 공백 없는 로컬 파트와 점으로 구분된 비어 있지 않은 도메인 레이블을 요구하고 소문자로 저장한다. 비밀번호는 8자 이상 72자 이하이며 영문과 숫자를 포함한다.
+코드는 기본 120초 TTL로 Redis에 해시 키로 저장되고 원자적으로 한 번만 소비된다. 누락, 만료, 재사용, 알 수 없는 코드는 `401 INVALID_TOKEN`이다. Spring Security가 Authorization Request를 세션에 저장해 `state`를 검증하며 운영 세션은 Redis에서 공유한다. 실패는 고정 로그인 URL의 `?error=oauth_failed`로만 이동하고 내부 예외를 노출하지 않는다.
 
-회원가입 성공:
-
-```json
-{
-  "id": "60ed0e28-e812-449f-a92c-51d2f78bb539",
-  "email": "user@example.com",
-  "createdAt": "2026-07-16T09:00:00Z"
-}
-```
-
-로그인·재발급 성공:
+교환·재발급 성공:
 
 ```json
 {
@@ -144,13 +141,16 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 {
   "id": "60ed0e28-e812-449f-a92c-51d2f78bb539",
   "email": "user@example.com",
+  "name": "사용자명",
+  "profileImageUrl": "https://example.com/profile.png",
+  "providers": ["GOOGLE"],
   "role": "USER"
 }
 ```
 
-MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프레시 토큰을 현재 탭의 `sessionStorage`에 임시 보관한다. 이는 XSS에 의해 토큰이 노출될 수 있는 한계가 있으며, 추후 응답·요청 계약을 HttpOnly Secure Cookie 방식으로 변경한다. 공통 Axios 처리는 동시 `401`에 대해 하나의 재발급 요청만 수행하고 원 요청은 최대 한 번만 재시도한다.
+`email`, `profileImageUrl`은 `null`일 수 있다. `name`은 공급자 값이 없으면 `Google 사용자` 또는 `네이버 사용자`다. 공급자 이메일이 같아도 다른 `User`이며 식별은 `provider + providerUserId`로 한다.
 
-중복 이메일은 `409 DUPLICATE_EMAIL`, 로그인 실패는 이메일 존재 여부와 관계없이 동일한 `401 INVALID_CREDENTIALS`로 응답한다. 누락·만료·변조 액세스 토큰과 유효하지 않은 리프레시 토큰은 `401`이며, 인증 필터가 거부한 요청은 `UNAUTHORIZED`, 토큰 API가 거부한 요청은 `INVALID_TOKEN`을 사용한다.
+MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프레시 토큰을 현재 탭의 `sessionStorage`에 임시 보관한다. 이는 XSS에 의해 토큰이 노출될 수 있는 한계가 있으며, 추후 HttpOnly Secure Cookie 방식으로 변경한다. 기존 `POST /auth/signup`, `POST /auth/login`은 매핑이 제거되어 `404 RESOURCE_NOT_FOUND`다. 누락·만료·변조 액세스 토큰과 유효하지 않은 리프레시 토큰은 `401`이며, 인증 필터는 `UNAUTHORIZED`, 토큰 API는 `INVALID_TOKEN`을 사용한다.
 
 ## 5. 기업 API
 

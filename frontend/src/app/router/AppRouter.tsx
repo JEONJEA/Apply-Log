@@ -8,8 +8,8 @@ import { CompaniesPage } from '../../pages/CompaniesPage'
 import { CompanyDetailPage } from '../../pages/CompanyDetailPage'
 import { HomePage } from '../../pages/HomePage'
 import { LoginPage } from '../../pages/LoginPage'
+import { OAuthCallbackPage } from '../../pages/OAuthCallbackPage'
 import { NotFoundPage } from '../../pages/NotFoundPage'
-import { SignupPage } from '../../pages/SignupPage'
 import { JobPostingDetailPage } from '../../pages/JobPostingDetailPage'
 import { ApplicationsPage } from '../../pages/ApplicationsPage'
 import { ApplicationCreatePage } from '../../pages/ApplicationCreatePage'
@@ -22,8 +22,8 @@ const router = createBrowserRouter([
     element: <App />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'signup', element: <SignupPage /> },
       { path: 'login', element: <LoginPage /> },
+      { path: 'oauth/callback', element: <OAuthCallbackPage /> },
       {
         element: <ProtectedRoute />,
         children: [

@@ -1,13 +1,10 @@
 package com.applylog.auth;
 
-import com.applylog.auth.dto.LoginRequest;
+import com.applylog.auth.dto.OAuthExchangeRequest;
 import com.applylog.auth.dto.RefreshRequest;
-import com.applylog.auth.dto.SignupRequest;
-import com.applylog.auth.dto.SignupResponse;
 import com.applylog.auth.dto.TokenResponse;
 import jakarta.validation.Valid;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,14 +22,9 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @PostMapping("/signup")
-    public ResponseEntity<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.signup(request));
-    }
-
-    @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    @PostMapping("/oauth/exchange")
+    public TokenResponse exchange(@Valid @RequestBody OAuthExchangeRequest request) {
+        return authService.exchange(request);
     }
 
     @PostMapping("/refresh")

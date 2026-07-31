@@ -60,8 +60,8 @@ class RecruitmentStageIntegrationTest {
         companyRepository.deleteAll();
         userRepository.deleteAll();
 
-        owner = userRepository.save(User.create("stage-owner@example.com", "hash"));
-        other = userRepository.save(User.create("stage-other@example.com", "hash"));
+        owner = userRepository.save(User.createSocial("stage-owner@example.com", "Owner", null));
+        other = userRepository.save(User.createSocial("stage-other@example.com", "Other", null));
         UUID ownerCompany = createCompany(owner, "Owner Corp");
         UUID otherCompany = createCompany(other, "Other Corp");
         UUID firstPosting = createPosting(owner, ownerCompany, "Backend", "Backend");

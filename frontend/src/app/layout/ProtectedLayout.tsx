@@ -1,11 +1,12 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
-import { useLogoutMutation } from '../../features/auth/hooks'
+import { useCurrentUserQuery, useLogoutMutation } from '../../features/auth/hooks'
 
 export function ProtectedLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const logout = useLogoutMutation()
+  const currentUser = useCurrentUserQuery()
 
   const isHome = location.pathname === '/dashboard'
   const isCompanies = location.pathname === '/companies'
@@ -37,9 +38,15 @@ export function ProtectedLayout() {
             <Link to="/trash" aria-current={isTrash ? 'page' : undefined}>휴지통</Link>
             <Link className="header-new-application" to="/applications/new">+ 새 지원 기록</Link>
           </nav>
-          <button type="button" className="header-logout" onClick={handleLogout} disabled={logout.isPending}>
-            로그아웃
-          </button>
+          <div className="header-account">
+            {currentUser.data?.profileImageUrl
+              ? <img className="header-avatar" src={currentUser.data.profileImageUrl} alt="" referrerPolicy="no-referrer" />
+              : <span className="header-avatar-fallback" aria-hidden="true">{currentUser.data?.name?.slice(0, 1) || '사'}</span>}
+            <span className="header-account-name">{currentUser.data?.name || '사용자'}</span>
+            <button type="button" className="header-logout" onClick={handleLogout} disabled={logout.isPending}>
+              로그아웃
+            </button>
+          </div>
         </div>
       </header>
       <main className="app-main protected-content">

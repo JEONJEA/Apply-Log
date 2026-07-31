@@ -8,14 +8,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
+import com.applylog.social.OAuthUserProfile;
+import com.applylog.social.SocialAccountRepository;
+import com.applylog.social.SocialLoginService;
+import com.applylog.social.SocialProvider;
 import com.applylog.user.User;
 import com.applylog.user.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +36,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -34,7 +43,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(AuthIntegrationTest.RefreshTokenTestConfig.class)
+@Import(AuthIntegrationTest.AuthStoreTestConfig.class)
 class AuthIntegrationTest {
 
     @Autowired
@@ -47,110 +56,183 @@ class AuthIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private SocialAccountRepository socialAccountRepository;
+
+    @Autowired
+    private SocialLoginService socialLoginService;
+
+    @Autowired
+    private OAuthAuthorizationCodeService authorizationCodeService;
 
     @Autowired
     private InMemoryRefreshTokenStore refreshTokenStore;
 
+    @Autowired
+    private InMemoryOAuthAuthorizationCodeStore authorizationCodeStore;
+
     @BeforeEach
     void setUp() {
+        socialAccountRepository.deleteAll();
         userRepository.deleteAll();
         refreshTokenStore.clear();
+        authorizationCodeStore.clear();
+    }
+
+    @AfterEach
+    void tearDown() {
+        socialAccountRepository.deleteAll();
+        userRepository.deleteAll();
+        refreshTokenStore.clear();
+        authorizationCodeStore.clear();
     }
 
     @Test
-    void signupNormalizesEmailAndStoresPasswordHash() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"  User@Example.COM  ","password":"password123"}
-                                """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.email").value("user@example.com"));
+    void oauthExchangeIssuesJwtOnceAndCurrentUserIncludesSocialProfile() throws Exception {
+        User user = socialLoginService.login(profile(
+                SocialProvider.GOOGLE,
+                "google-sub",
+                "user@example.com",
+                "지원자",
+                "https://example.com/profile.png"
+        ));
+        String code = authorizationCodeService.issue(user.getId());
 
-        User saved = userRepository.findByEmail("user@example.com").orElseThrow();
-        assertThat(saved.getPasswordHash()).isNotEqualTo("password123");
-        assertThat(passwordEncoder.matches("password123", saved.getPasswordHash())).isTrue();
-        assertThat(saved.getRole().name()).isEqualTo("USER");
-    }
-
-    @Test
-    void signupRejectsDuplicateNormalizedEmail() throws Exception {
-        signup("user@example.com", "password123");
-
-        mockMvc.perform(post("/api/v1/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":" USER@example.com ","password":"password123"}
-                                """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
-    }
-
-    @Test
-    void signupValidatesPracticalEmailFormat() throws Exception {
-        for (String invalid : new String[]{"asd", "asd@", "@asd.com", "asd@asd", "asd@.com", "asd@asd.",
-                "asd asd@asd.com"}) {
-            mockMvc.perform(post("/api/v1/auth/signup")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(Map.of(
-                                    "email", invalid, "password", "password123"))))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fieldErrors[0].field").value("email"))
-                    .andExpect(jsonPath("$.fieldErrors[0].reason").value("올바른 이메일 형식을 입력해 주세요."));
-        }
-
-        signup("user.name@example.co.kr", "password123");
-        signup("user+test@example.com", "password123");
-    }
-
-    @Test
-    void signupRejectsPasswordsOutsidePolicy() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"user@example.com","password":"onlyletters"}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"));
-    }
-
-    @Test
-    void loginSucceedsAndFailureMessageDoesNotRevealEmailExistence() throws Exception {
-        signup("user@example.com", "password123");
-
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":" USER@example.com ","password":"password123"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.accessTokenExpiresIn").value(1800))
-                .andExpect(jsonPath("$.refreshTokenExpiresIn").value(1209600));
-
-        String wrongPasswordMessage = loginFailureMessage("user@example.com", "wrong-password1");
-        String unknownEmailMessage = loginFailureMessage("unknown@example.com", "wrong-password1");
-        assertThat(wrongPasswordMessage).isEqualTo(unknownEmailMessage);
-    }
-
-    @Test
-    void accessTokenAuthenticatesCurrentUserAndTamperedTokenIsRejected() throws Exception {
-        signup("user@example.com", "password123");
-        JsonNode tokens = login("user@example.com", "password123");
+        JsonNode tokens = exchange(code, status().isOk());
         String accessToken = tokens.get("accessToken").asText();
 
-        mockMvc.perform(get("/api/v1/users/me")
+        MvcResult currentUserResult = mockMvc.perform(get("/api/v1/users/me")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("user@example.com"))
-                .andExpect(jsonPath("$.role").value("USER"));
+                .andExpect(jsonPath("$.name").value("지원자"))
+                .andExpect(jsonPath("$.profileImageUrl").value("https://example.com/profile.png"))
+                .andExpect(jsonPath("$.providers[0]").value("GOOGLE"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andReturn();
 
-        mockMvc.perform(get("/api/v1/users/me")
-                        .header("Authorization", "Bearer " + accessToken + "tampered"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        assertThat(currentUserResult.getRequest().getSession(false)).isNull();
+
+        exchange(code, status().isUnauthorized())
+                .path("code").asText();
+    }
+
+    @Test
+    void oauthAuthorizationRequestStillUsesSessionForState() throws Exception {
+        MvcResult result = mockMvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        assertThat(result.getRequest().getSession(false)).isNotNull();
+    }
+
+    @Test
+    void expiredAndUnknownOAuthCodesAreRejected() throws Exception {
+        User user = socialLoginService.login(profile(
+                SocialProvider.NAVER, "naver-id", null, null, null
+        ));
+        String code = authorizationCodeService.issue(user.getId());
+        authorizationCodeStore.expireAll();
+
+        exchange(code, status().isUnauthorized());
+        exchange("unknown-code", status().isUnauthorized());
+    }
+
+    @Test
+    void existingProviderAccountIsReusedAndProfileIsUpdated() {
+        User first = socialLoginService.login(profile(
+                SocialProvider.GOOGLE, "same-sub", "old@example.com", "이전 이름", null
+        ));
+        User second = socialLoginService.login(profile(
+                SocialProvider.GOOGLE, "same-sub", "new@example.com", "새 이름", "https://example.com/new.png"
+        ));
+
+        assertThat(second.getId()).isEqualTo(first.getId());
+        assertThat(userRepository.count()).isEqualTo(1);
+        assertThat(socialAccountRepository.count()).isEqualTo(1);
+        assertThat(second.getName()).isEqualTo("새 이름");
+    }
+
+    @Test
+    void sameEmailFromDifferentProvidersCreatesSeparateUsers() {
+        User google = socialLoginService.login(profile(
+                SocialProvider.GOOGLE, "google-sub", "same@example.com", "Google", null
+        ));
+        User naver = socialLoginService.login(profile(
+                SocialProvider.NAVER, "naver-id", "same@example.com", "Naver", null
+        ));
+
+        assertThat(naver.getId()).isNotEqualTo(google.getId());
+        assertThat(userRepository.count()).isEqualTo(2);
+        assertThat(socialAccountRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void simultaneousFirstLoginDoesNotCreateDuplicateUser() throws Exception {
+        OAuthUserProfile profile = profile(
+                SocialProvider.GOOGLE, "concurrent-sub", "same@example.com", "동시 사용자", null
+        );
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<UUID> first = executor.submit(() -> {
+                start.await();
+                return socialLoginService.login(profile).getId();
+            });
+            Future<UUID> second = executor.submit(() -> {
+                start.await();
+                return socialLoginService.login(profile).getId();
+            });
+            start.countDown();
+
+            assertThat(first.get()).isEqualTo(second.get());
+            assertThat(userRepository.count()).isEqualTo(1);
+            assertThat(socialAccountRepository.count()).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void fallbackNameAllowsMissingOptionalProviderProfile() {
+        User user = socialLoginService.login(profile(
+                SocialProvider.NAVER, "naver-id", null, null, null
+        ));
+
+        assertThat(user.getEmail()).isNull();
+        assertThat(user.getName()).isEqualTo("네이버 사용자");
+        assertThat(user.getProfileImageUrl()).isNull();
+    }
+
+    @Test
+    void refreshRotatesTokenAndLogoutInvalidatesIt() throws Exception {
+        User user = socialLoginService.login(profile(
+                SocialProvider.GOOGLE, "google-sub", "user@example.com", "사용자", null
+        ));
+        JsonNode tokens = exchange(authorizationCodeService.issue(user.getId()), status().isOk());
+        String firstRefreshToken = tokens.get("refreshToken").asText();
+
+        JsonNode rotated = refresh(firstRefreshToken, status().isOk());
+        String secondRefreshToken = rotated.get("refreshToken").asText();
+        refresh(firstRefreshToken, status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + rotated.get("accessToken").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", secondRefreshToken))))
+                .andExpect(status().isNoContent());
+        refresh(secondRefreshToken, status().isUnauthorized());
+    }
+
+    @Test
+    void passwordSignupAndLoginEndpointsAreRemoved() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -160,59 +242,24 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
-    @Test
-    void refreshRotatesTokenAndRejectsPreviousTokenReuse() throws Exception {
-        signup("user@example.com", "password123");
-        String firstRefreshToken = login("user@example.com", "password123").get("refreshToken").asText();
-
-        JsonNode rotated = refresh(firstRefreshToken, status().isOk());
-        String secondRefreshToken = rotated.get("refreshToken").asText();
-        assertThat(secondRefreshToken).isNotEqualTo(firstRefreshToken);
-
-        refresh(firstRefreshToken, status().isUnauthorized());
-        refresh(secondRefreshToken, status().isOk());
+    private OAuthUserProfile profile(
+            SocialProvider provider,
+            String providerUserId,
+            String email,
+            String name,
+            String image
+    ) {
+        return new OAuthUserProfile(provider, providerUserId, email, true, name, image);
     }
 
-    @Test
-    void logoutDeletesRefreshTokenAndPreventsFurtherRefresh() throws Exception {
-        signup("user@example.com", "password123");
-        JsonNode tokens = login("user@example.com", "password123");
-        String accessToken = tokens.get("accessToken").asText();
-        String refreshToken = tokens.get("refreshToken").asText();
-
-        mockMvc.perform(post("/api/v1/auth/logout")
-                        .header("Authorization", "Bearer " + accessToken)
+    private JsonNode exchange(String code, org.springframework.test.web.servlet.ResultMatcher statusMatcher)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/oauth/exchange")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
-                .andExpect(status().isNoContent());
-
-        refresh(refreshToken, status().isUnauthorized());
-    }
-
-    private void signup(String email, String password) throws Exception {
-        mockMvc.perform(post("/api/v1/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
-                .andExpect(status().isCreated());
-    }
-
-    private JsonNode login(String email, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
-                .andExpect(status().isOk())
+                        .content(objectMapper.writeValueAsString(Map.of("code", code))))
+                .andExpect(statusMatcher)
                 .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
-    }
-
-    private String loginFailureMessage(String email, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
-                .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("message").asText();
+        return body(result);
     }
 
     private JsonNode refresh(String refreshToken, org.springframework.test.web.servlet.ResultMatcher statusMatcher)
@@ -222,6 +269,10 @@ class AuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
                 .andExpect(statusMatcher)
                 .andReturn();
+        return body(result);
+    }
+
+    private JsonNode body(MvcResult result) throws Exception {
         if (result.getResponse().getContentAsByteArray().length == 0) {
             return objectMapper.createObjectNode();
         }
@@ -229,12 +280,18 @@ class AuthIntegrationTest {
     }
 
     @TestConfiguration
-    static class RefreshTokenTestConfig {
+    static class AuthStoreTestConfig {
 
         @Bean
         @Primary
         InMemoryRefreshTokenStore inMemoryRefreshTokenStore() {
             return new InMemoryRefreshTokenStore();
+        }
+
+        @Bean
+        @Primary
+        InMemoryOAuthAuthorizationCodeStore inMemoryOAuthAuthorizationCodeStore() {
+            return new InMemoryOAuthAuthorizationCodeStore();
         }
     }
 
@@ -248,12 +305,7 @@ class AuthIntegrationTest {
         }
 
         @Override
-        public synchronized boolean rotate(
-                UUID userId,
-                String currentTokenHash,
-                String newTokenHash,
-                Duration ttl
-        ) {
+        public synchronized boolean rotate(UUID userId, String currentTokenHash, String newTokenHash, Duration ttl) {
             if (!currentTokenHash.equals(hashes.get(userId))) {
                 return false;
             }
@@ -268,6 +320,29 @@ class AuthIntegrationTest {
 
         void clear() {
             hashes.clear();
+        }
+    }
+
+    static class InMemoryOAuthAuthorizationCodeStore implements OAuthAuthorizationCodeStore {
+
+        private final Map<String, UUID> codes = new ConcurrentHashMap<>();
+
+        @Override
+        public void save(String codeHash, UUID userId, Duration ttl) {
+            codes.put(codeHash, userId);
+        }
+
+        @Override
+        public Optional<UUID> consume(String codeHash) {
+            return Optional.ofNullable(codes.remove(codeHash));
+        }
+
+        void expireAll() {
+            codes.clear();
+        }
+
+        void clear() {
+            codes.clear();
         }
     }
 }

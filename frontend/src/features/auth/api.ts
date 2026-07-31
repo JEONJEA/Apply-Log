@@ -1,14 +1,16 @@
 import { apiClient } from '../../api/client'
+import { env } from '../../app/config/env'
 export { getApiError } from '../../api/errors'
-import type { CurrentUser, SignupResponse, TokenResponse } from './types'
+import type { CurrentUser, TokenResponse } from './types'
 
-export async function signup(input: { email: string; password: string }) {
-  const { data } = await apiClient.post<SignupResponse>('/auth/signup', input)
-  return data
+export type OAuthProvider = 'google' | 'naver'
+
+export function beginOAuthLogin(provider: OAuthProvider) {
+  window.location.assign(`${env.oauthBaseUrl}/oauth2/authorization/${provider}`)
 }
 
-export async function login(input: { email: string; password: string }) {
-  const { data } = await apiClient.post<TokenResponse>('/auth/login', input)
+export async function exchangeOAuthCode(code: string) {
+  const { data } = await apiClient.post<TokenResponse>('/auth/oauth/exchange', { code })
   return data
 }
 

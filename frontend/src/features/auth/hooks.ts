@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { getCurrentUser, login, logout, signup } from './api'
+import { exchangeOAuthCode, getCurrentUser, logout } from './api'
 import { tokenStorage } from './tokenStorage'
 
 export const authKeys = { currentUser: ['auth', 'current-user'] as const }
@@ -9,17 +9,13 @@ export function useCurrentUserQuery(enabled = true) {
   return useQuery({ queryKey: authKeys.currentUser, queryFn: getCurrentUser, enabled, retry: false })
 }
 
-export function useSignupMutation() {
-  return useMutation({ mutationFn: signup })
-}
-
-export function useLoginMutation() {
+export function useOAuthExchangeMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: login,
+    mutationFn: exchangeOAuthCode,
     onSuccess: (tokens) => {
       tokenStorage.setTokens(tokens)
-      queryClient.removeQueries({ queryKey: authKeys.currentUser })
+      queryClient.invalidateQueries({ queryKey: authKeys.currentUser })
     },
   })
 }
@@ -33,7 +29,7 @@ export function useLogoutMutation() {
     },
     onSettled: () => {
       tokenStorage.clear()
-      queryClient.removeQueries({ queryKey: authKeys.currentUser })
+      queryClient.clear()
     },
   })
 }

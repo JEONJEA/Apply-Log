@@ -15,6 +15,7 @@
 
 ```mermaid
 erDiagram
+    USER ||--o{ SOCIAL_ACCOUNT : authenticates
     USER ||--o{ COMPANY : owns
     USER ||--o{ JOB_POSTING : owns
     COMPANY ||--o{ JOB_POSTING : has
@@ -35,18 +36,34 @@ erDiagram
 
 ### 3.1 User
 
-서비스 사용자와 인증 정보를 나타낸다.
+서비스 사용자를 나타낸다. 공급자 인증 식별자는 별도 `SocialAccount`에 둔다.
 
 | 필드 | 타입 예시 | 필수 | 제약/설명 |
 |---|---|---:|---|
 | id | UUID | O | PK |
-| email | String | O | 정규화 후 전체 사용자 범위에서 유일 |
-| passwordHash | String | O | 단방향 해시, 응답 노출 금지 |
+| email | String | X | 공급자가 제공한 연락 이메일, 식별자로 사용하지 않음 |
+| name | String | O | 표시 이름, 누락 시 `Google 사용자` 또는 `네이버 사용자` |
+| profileImageUrl | String | X | 공급자가 제공한 프로필 이미지 URL |
 | role | UserRole | O | MVP 기본값 `USER` |
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-관계: `Company`, `JobPosting`, `Application`과 각각 1:N이다.
+관계: `SocialAccount`, `Company`, `JobPosting`, `Application`과 각각 1:N이다.
+
+### 3.1.1 SocialAccount
+
+| 필드 | 타입 예시 | 필수 | 제약/설명 |
+|---|---|---:|---|
+| id | UUID | O | PK |
+| userId | UUID | O | FK → User |
+| provider | SocialProvider | O | `GOOGLE`, `NAVER` |
+| providerUserId | String | O | Google `sub` 또는 Naver `id` |
+| providerEmail | String | X | 최근 공급자 이메일 |
+| lastLoginAt | Instant | O | 최근 로그인 시각 |
+| createdAt | Instant | O | 생성 시각 |
+| updatedAt | Instant | O | 수정 시각 |
+
+`(provider, providerUserId)`는 유일하다. 같은 이메일이어도 공급자가 다르면 별도 `User`를 생성하며 자동 병합하지 않는다. 최초 `User`와 `SocialAccount` 생성은 한 트랜잭션으로 처리하고 unique 제약으로 동시 최초 로그인의 중복 생성을 막는다. Client Secret과 공급자 Access Token·ID Token은 저장하지 않는다.
 
 ### 3.2 Company
 
@@ -208,6 +225,7 @@ erDiagram
 | 열거형 | 값 |
 |---|---|
 | UserRole | `USER` |
+| SocialProvider | `GOOGLE`, `NAVER` |
 | ApplicationHalf | `FIRST_HALF`, `SECOND_HALF` |
 | EmploymentType | `FULL_TIME`, `INTERN`, `CONTRACT`, `PART_TIME`, `OTHER` |
 | ApplicationStatus | `PLANNED`, `APPLIED`, `IN_PROGRESS`, `PASSED`, `FAILED`, `WITHDRAWN` |

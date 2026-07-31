@@ -8,7 +8,7 @@ ApplyLog는 채용공고, 지원 기록, 전형 절차, 자기소개서와 제�
 
 - Java 21
 - Spring Boot 3.5
-- Spring Web, Spring Data JPA, Spring Validation, Spring Security, Apache Tika
+- Spring Web, Spring Data JPA, Spring Validation, Spring Security OAuth2 Client, Spring Session, Apache Tika
 - Spring Data Redis, MySQL
 - Gradle, JUnit 5
 
@@ -62,7 +62,9 @@ copy .env.example .env
 notepad .env
 ```
 
-기업 휴지통은 `TRASH_RETENTION_DAYS`(기본 30)와 `TRASH_PURGE_CRON`(기본 UTC 매일 03:00)으로 설정합니다. 운영 프로필은 `ddl-auto=validate`이므로 배포 전에 [V20260728__company_trash.sql](backend/schema/mysql/V20260728__company_trash.sql)을 적용해야 합니다. 로컬 프로필은 Hibernate update가 개발 스키마를 보정합니다.
+Google/Naver 실제 Client ID와 Secret은 저장소에 포함하지 않습니다. 발급과 callback 등록, 환경변수, 수동 검증은 [OAuth 설정 가이드](docs/oauth-setup.md)를 따릅니다.
+
+기업 휴지통은 `TRASH_RETENTION_DAYS`(기본 30)와 `TRASH_PURGE_CRON`(기본 UTC 매일 03:00)으로 설정합니다. 운영 프로필은 `ddl-auto=validate`이므로 배포 전에 [V20260728__company_trash.sql](backend/schema/mysql/V20260728__company_trash.sql)과 [V20260731__social_oauth.sql](backend/schema/mysql/V20260731__social_oauth.sql)을 순서대로 한 번씩 적용해야 합니다. OAuth 마이그레이션은 현재 테스트 데이터만 존재한다는 전제에서 기존 사용자와 소유 데이터를 초기화하고 비밀번호 컬럼을 제거합니다. 애플리케이션을 중지하고 SQL을 적용한 뒤 기존 테스트 파일이 있던 `FILE_STORAGE_ROOT`도 별도로 비워야 하며, 적용 이력에 기록한 마이그레이션을 반복 실행하지 않습니다.
 
 ## MySQL과 Redis 실행
 
@@ -86,14 +88,14 @@ docker compose down
 
 PowerShell에서 JDK 21 경로를 설정한 뒤 실행합니다.
 
-기본 `local` 프로필은 실행 위치의 `.env`와 상위 디렉터리의 `.env`를 선택적으로 읽습니다. 따라서 저장소 루트의 `.env`를 준비하면 `backend/`에서 실행하는 `bootRun`에도 MySQL, Redis, JWT 설정이 적용됩니다. 배포 환경에서는 파일 대신 기존 환경 변수를 사용할 수 있습니다.
+기본 `local` 프로필은 실행 위치의 `.env`와 상위 디렉터리의 `.env`를 선택적으로 읽습니다. 실제 OAuth 로그인을 사용할 때만 `local,oauth` 프로필로 실행합니다. `oauth` 프로필은 실제 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`이 없으면 시작하지 않습니다.
 
 업로드 파일은 `FILE_STORAGE_ROOT`(기본 `./data/files`) 아래에 저장됩니다. 상대 경로는 백엔드 프로세스 실행 디렉터리를 기준으로 하므로 운영에서는 절대 경로를 권장합니다. 백엔드를 컨테이너로 실행할 때는 이 경로를 영속 볼륨에 마운트해야 하며, 현재 Compose는 MySQL·Redis만 실행하므로 호스트에서 실행하는 백엔드는 별도 볼륨 설정이 필요하지 않습니다.
 
 ```powershell
 $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
 Set-Location backend
-.\gradlew.bat bootRun
+.\gradlew.bat bootRun --args='--spring.profiles.active=local,oauth'
 ```
 
 헬스 체크:
@@ -110,7 +112,7 @@ Invoke-RestMethod http://localhost:8080/api/v1/health
 }
 ```
 
-헬스 체크와 회원가입·로그인·재발급은 공개 API이며, 로그아웃·현재 사용자와 그 외 향후 API는 JWT 인증이 필요합니다.
+헬스 체크, OAuth 진입·callback·일회용 code 교환과 재발급은 공개 API이며, 로그아웃·현재 사용자와 도메인 API는 JWT 인증이 필요합니다. 기존 이메일 회원가입과 비밀번호 로그인 API는 `404`입니다.
 
 ## 프론트엔드 실행
 
@@ -122,7 +124,7 @@ npm install
 npm run dev
 ```
 
-Vite 개발 서버는 `VITE_API_BASE_URL`을 Axios Base URL로 사용합니다. `/api` 요청은 `VITE_API_PROXY_TARGET`으로 프록시하므로 프론트엔드 코드에 localhost 주소를 하드코딩하지 않습니다.
+Vite 개발 서버는 `VITE_API_BASE_URL`을 Axios Base URL로, `VITE_OAUTH_BASE_URL`을 OAuth 진입 서버로 사용합니다. `/api` 요청은 `VITE_API_PROXY_TARGET`으로 프록시합니다.
 
 홈 화면에는 다음이 표시됩니다.
 
@@ -141,7 +143,7 @@ Set-Location backend
 .\gradlew.bat bootRun
 ```
 
-테스트 프로필은 외부 MySQL 없이 H2의 MySQL 호환 모드를 사용합니다. 인증 통합 테스트는 Redis 계약을 구현한 메모리 테스트 대역으로 사용자별 토큰 저장, 원자적 회전, 이전 토큰 재사용 거부와 로그아웃 무효화를 검증합니다. 파일 통합 테스트는 운영 저장소와 같은 `LocalFileStorage`를 OS 임시 디렉터리에 연결해 실제 바이트 생성·다운로드·삭제와 부모 삭제 정리를 검증합니다.
+테스트 프로필은 외부 MySQL과 공급자 HTTP 호출 없이 H2 및 메모리 저장 대역을 사용합니다. 인증 테스트는 Google/Naver 응답 fixture, 자동 가입·재로그인, 일회용 code 소비·만료, 토큰 회전과 로그아웃을 검증합니다. 2026-07-31 로컬 환경에서 실제 Google·Naver 최초 로그인·자동 가입·ApplyLog 로그아웃·공급자 세션 재로그인과 기존 계정 재사용을 수동 검증했고, 검증용 3초 액세스 토큰으로 만료 후 자동 재발급·새로고침 인증 복구·Redis 회전·로그아웃 폐기도 확인한 뒤 정상 30분 설정으로 복구했습니다. 운영 HTTPS callback, 공급자 자체 로그아웃과 선택 프로필 거부 등은 별도 운영 준비 검증 대상입니다.
 
 ### Frontend
 
@@ -154,20 +156,20 @@ npm run build
 ## 현재 구현 범위
 
 - Java 21·Gradle 기반 Spring Boot 프로젝트
-- 환경변수 기반 MySQL, Redis, JWT 설정
-- User Entity와 Repository, 점으로 구분된 도메인을 요구하는 이메일 검증·소문자 정규화와 BCrypt 비밀번호 해시
-- 회원가입·로그인·재발급·로그아웃·현재 사용자 API
-- JWT 발급·검증 필터와 STATELESS Spring Security
+- 환경변수 기반 MySQL, Redis, JWT, Google/Naver OAuth 설정
+- User·SocialAccount와 `(provider, providerUserId)` 유일 식별, 같은 이메일 자동 병합 금지
+- Google OIDC·Naver OAuth2 최초 로그인 자동 가입과 Redis TTL 일회용 code 교환
+- JWT 발급·검증 필터, 재발급·로그아웃·현재 사용자 API
 - Redis 리프레시 토큰 SHA-256 해시 저장, 사용자별 단일 토큰과 원자적 회전
 - 공통 오류 응답과 Bean Validation 전역 처리 구조
 - 공개 `GET /api/v1/health`
 - React·TypeScript·Vite 프로젝트
 - React Router와 TanStack Query Provider
-- 회원가입·로그인 화면과 사용자 이메일·기업 바로가기를 제공하는 임시 보호 홈 `/dashboard`
+- Google·Naver 전용 로그인과 OAuth callback, 이름·프로필 fallback을 제공하는 보호 홈 `/dashboard`
 - 보호 화면 공통 내비게이션(홈, 기업, 지원 현황, 로그아웃)과 현재 메뉴 표시
 - 공통 Axios 액세스 토큰 처리, 단일 재발급, 원 요청 1회 재시도
 - 메모리 액세스 토큰과 `sessionStorage` 리프레시 토큰을 격리한 공통 저장 모듈
-- 인증 폼·보호 라우트·재발급·로그아웃 테스트
+- 소셜 로그인·callback·보호 라우트·재발급·로그아웃 테스트
 - 사용자 소유 Company CRUD, URL Query Parameter 기반 기업명 검색·초기화와 페이지네이션
 - 사용자 소유 JobPosting CRUD, 기업·제목·직무·마감 기간 필터
 - 모집 기간·HTTP(S) URL 검증과 채용공고 원본 텍스트 상세 보관
