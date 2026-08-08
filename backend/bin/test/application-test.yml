@@ -20,3 +20,6 @@ app:
   file-storage:
     root: ${java.io.tmpdir}/applylog-test-files
     max-file-size: 20MB
+  trash:
+    retention-days: 30
+    purge-cron: "0 0 3 * * *"

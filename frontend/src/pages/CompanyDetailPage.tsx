@@ -4,8 +4,10 @@ import { getApiError } from '../api/errors'
 import { CompanyForm } from '../features/companies/components/CompanyForm'
 import { CompanyTrashDialog } from '../features/companies/components/CompanyTrashDialog'
 import { useCompanyQuery, useUpdateCompanyMutation } from '../features/companies/hooks'
+import { useJobPostingAttachmentDraft } from '../features/job-posting-attachments/useJobPostingAttachmentDraft'
 import { JobPostingForm } from '../features/job-postings/components/JobPostingForm'
-import { useCreateJobPostingMutation, useJobPostingsQuery } from '../features/job-postings/hooks'
+import { useJobPostingsQuery } from '../features/job-postings/hooks'
+import { useJobPostingCreateFlow } from '../features/job-postings/useJobPostingCreateFlow'
 import { useApplicationsQuery } from '../features/applications/hooks'
 import { applicationHalfLabel, applicationStatusLabel } from '../features/applications/labels'
 
@@ -24,7 +26,8 @@ export function CompanyDetailPage() {
     sort: 'updatedAt,desc',
   }, Boolean(company.data?.name))
   const update = useUpdateCompanyMutation()
-  const createPosting = useCreateJobPostingMutation()
+  const postingSource = useJobPostingAttachmentDraft()
+  const createPosting = useJobPostingCreateFlow(postingSource)
 
   if (company.isPending) return <p role="status">기업 정보를 불러오는 중입니다.</p>
   if (company.isError || !company.data) return <p role="alert">{getApiError(company.error)?.message ?? '기업 정보를 불러오지 못했습니다.'}</p>
@@ -40,10 +43,17 @@ export function CompanyDetailPage() {
         <p className="muted">생성 {new Date(value.createdAt).toLocaleString('ko-KR')} · 수정 {new Date(value.updatedAt).toLocaleString('ko-KR')}</p>
         <div className="button-row"><button onClick={() => setEditing(true)}>기업 수정</button><button className="danger" onClick={() => setDeleting(true)}>기업 삭제</button></div></>}
     </div>
-    <div className="panel"><div className="section-heading"><h2>채용공고</h2><button onClick={() => setCreatingPosting((v) => !v)}>새 채용공고</button></div>
+    <div className="panel"><div className="section-heading"><h2>채용공고</h2><button disabled={creatingPosting} onClick={() => { createPosting.reset(); setCreatingPosting(true) }}>새 채용공고</button></div>
+      {createPosting.messages.length > 0 && <div role="alert" className="workspace-feedback">{createPosting.messages.map((message) => <p key={message}>{message}</p>)}</div>}
       {creatingPosting && <JobPostingForm companies={[value]} defaultCompanyId={companyId} submitLabel="채용공고 등록"
-        pending={createPosting.isPending} error={createPosting.error} onCancel={() => setCreatingPosting(false)} onSubmit={async (input) => {
-          const created = await createPosting.mutateAsync(input); setCreatingPosting(false); navigate(`/job-postings/${created.id}`)
+        pending={createPosting.pending} error={createPosting.error} jobPostingId={createPosting.createdPosting?.id}
+        sourceDraft={postingSource} onCancel={() => {
+          const createdId = createPosting.createdPosting?.id
+          createPosting.reset(); setCreatingPosting(false)
+          if (createdId) navigate(`/job-postings/${createdId}`)
+        }} onSubmit={async (input) => {
+          const result = await createPosting.save(input)
+          if (result.complete) { createPosting.reset(); setCreatingPosting(false); navigate(`/job-postings/${result.posting.id}`) }
         }} />}
       {postings.isPending && <p role="status">채용공고를 불러오는 중입니다.</p>}
       {postings.isError && <p role="alert">{getApiError(postings.error)?.message ?? '채용공고를 불러오지 못했습니다.'}</p>}

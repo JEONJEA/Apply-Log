@@ -1,4 +1,4 @@
-import type { EditableAttachment } from '../../application-workspace/hooks/useApplicationEditor'
+import type { EditableAttachment } from '../useJobPostingAttachmentDraft'
 import type { JobPostingAttachmentType } from '../types'
 import { JobPostingAttachmentsSection } from './JobPostingAttachmentsSection'
 
@@ -10,7 +10,7 @@ type ViewProps = {
 
 type EditProps = {
   mode: 'edit'
-  jobPostingId: string
+  jobPostingId?: string
   originalContent: string | null
   onOriginalContentChange: (value: string | null) => void
   files: EditableAttachment[]

@@ -15,7 +15,7 @@ const applicationApi = vi.hoisted(() => ({ listApplications: vi.fn() }))
 const authApi = vi.hoisted(() => ({ getCurrentUser: vi.fn() }))
 const attachmentApi = vi.hoisted(() => ({
   listJobPostingAttachments: vi.fn(), uploadJobPostingAttachment: vi.fn(), updateJobPostingAttachment: vi.fn(),
-  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(),
+  deleteJobPostingAttachment: vi.fn(), downloadJobPostingAttachment: vi.fn(), previewJobPostingAttachment: vi.fn(),
 }))
 vi.mock('../features/companies/api', () => companyApi)
 vi.mock('../features/job-postings/api', () => postingApi)
@@ -28,12 +28,18 @@ const company = { id: 'company-1', name: 'Apply Corp', memo: '지원 예정', cr
 const posting = { id: 'posting-1', companyId: company.id, companyName: company.name, title: '백엔드 채용', position: 'Backend',
   recruitmentStartAt: '2026-07-01T00:00:00Z', recruitmentDeadlineAt: '2026-07-31T09:00:00Z', sourceUrl: 'https://example.com/job',
   originalContent: '저장한 원본 텍스트', createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-16T00:00:00Z' }
+const postingAttachment = (id: string, name: string, contentType: string, description: string | null = null) => ({
+  id, jobPostingId: posting.id, attachmentType: contentType === 'application/pdf' ? 'PDF' as const : 'SCREENSHOT' as const,
+  originalFileName: name, contentType, fileSize: 1024, description,
+  createdAt: '2026-07-19T00:00:00Z', updatedAt: '2026-07-19T00:00:00Z', downloadUrl: `/download/${id}`,
+})
 const application = { id: 'application-1', jobPostingId: posting.id, companyId: company.id, companyName: company.name,
   temporaryTitle: null, jobPostingTitle: posting.title, position: posting.position, applicationYear: 2026, half: 'FIRST_HALF' as const,
   employmentType: 'FULL_TIME' as const, appliedAt: '2026-07-10T00:00:00Z', status: 'APPLIED' as const,
   recruitmentStartAt: posting.recruitmentStartAt, recruitmentDeadlineAt: posting.recruitmentDeadlineAt, nextStage: null,
   createdAt: posting.createdAt, updatedAt: posting.updatedAt }
 const page = <T,>(content: T[]) => ({ content, page: 0, size: 20, totalElements: content.length, totalPages: content.length ? 1 : 0, first: true, last: true })
+const emptySourceDraft = () => ({ files: [], dirty: false, add: vi.fn(), patch: vi.fn(), remove: vi.fn(), restore: vi.fn() })
 
 function LocationProbe() {
   const location = useLocation()
@@ -71,9 +77,18 @@ beforeEach(() => {
     companyName: company.name, deletedAt: '2026-07-28T00:00:00Z', purgeAt: '2026-08-27T00:00:00Z', retentionDays: 30 })
   postingApi.listJobPostings.mockResolvedValue(page([posting]))
   postingApi.getJobPosting.mockResolvedValue(posting)
+  postingApi.updateJobPosting.mockResolvedValue(posting)
   applicationApi.listApplications.mockResolvedValue(page([application]))
   authApi.getCurrentUser.mockResolvedValue({ id: 'user-1', email: 'owner@example.com' })
   attachmentApi.listJobPostingAttachments.mockResolvedValue([])
+  attachmentApi.updateJobPostingAttachment.mockImplementation(async ({ attachmentId, update }: { attachmentId: string; update: { description?: string | null } }) => ({
+    ...postingAttachment(attachmentId, '기존 공고.png', 'image/png'), ...update,
+  }))
+  attachmentApi.deleteJobPostingAttachment.mockResolvedValue(undefined)
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(async ({ file, description }: { file: File; description: string | null }) => postingAttachment(`saved-${file.name}`, file.name, file.type, description))
+  attachmentApi.previewJobPostingAttachment.mockResolvedValue(new Blob(['preview'], { type: 'image/png' }))
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => `blob:${crypto.randomUUID()}`) })
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
   vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
@@ -218,7 +233,7 @@ it('기업 상세에서 기업 정보와 지원 상세 링크를 구분해 제�
 
 it('채용공고 폼의 필수값과 잘못된 모집 기간을 검증한다', async () => {
   const submit = vi.fn()
-  render(<JobPostingForm companies={[company]} submitLabel="저장" onSubmit={submit} />)
+  render(<JobPostingForm companies={[company]} submitLabel="저장" sourceDraft={emptySourceDraft()} onSubmit={submit} />)
   fireEvent.click(screen.getByRole('button', { name: '저장' }))
   expect(await screen.findByText('기업을 선택해 주세요.')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('기업'), { target: { value: company.id } })
@@ -240,6 +255,88 @@ it('기업 상세에서 채용공고를 등록한다', async () => {
   fireEvent.change(screen.getByLabelText('모집 마감 일시'), { target: { value: '2026-07-31T18:00' } })
   fireEvent.click(screen.getByRole('button', { name: '채용공고 등록' }))
   await waitFor(() => expect(postingApi.createJobPosting.mock.calls[0][0]).toEqual(expect.objectContaining({ companyId: company.id, title: 'New posting' })))
+})
+
+it('채용공고 단독 생성에서 원본 텍스트, 파일 선택과 이미지 붙여넣기를 생성된 공고 ID로 저장한다', async () => {
+  const created = { ...posting, title: '원본 포함 공고', originalContent: '단독 생성 원본' }
+  const saved: ReturnType<typeof postingAttachment>[] = []
+  postingApi.createJobPosting.mockResolvedValue(created)
+  postingApi.getJobPosting.mockResolvedValue(created)
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(async ({ jobPostingId, file, description }: { jobPostingId: string; file: File; description: string | null }) => {
+    const response = { ...postingAttachment(`saved-${saved.length + 1}`, file.name, file.type, description), jobPostingId }
+    saved.push(response)
+    return response
+  })
+  attachmentApi.listJobPostingAttachments.mockImplementation(async () => saved)
+
+  renderPageFlow(`/companies/${company.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '새 채용공고' }))
+  expect(screen.getByRole('heading', { name: '채용공고 원본' })).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('공고명'), { target: { value: created.title } })
+  fireEvent.change(screen.getByLabelText('채용공고 원본 텍스트'), { target: { value: created.originalContent } })
+
+  const pdf = new File(['pdf'], '공고.pdf', { type: 'application/pdf' })
+  const image = new File(['png'], '공고.png', { type: 'image/png' })
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [pdf, image] } })
+  fireEvent.change(screen.getAllByLabelText('파일 설명 (선택)')[0], { target: { value: 'PDF 보관본' } })
+  const pasted = new File(['pasted'], 'clipboard.png', { type: 'image/png' })
+  fireEvent.paste(screen.getByRole('button', { name: '캡처 이미지 붙여넣기' }), { clipboardData: { items: [
+    { kind: 'file', type: 'image/png', getAsFile: () => pasted },
+  ] } })
+
+  expect(screen.getByLabelText('공고.pdf PDF 미리보기')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: '공고.png' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '채용공고 등록' }))
+
+  await waitFor(() => expect(postingApi.createJobPosting.mock.calls[0][0]).toEqual(expect.objectContaining({ originalContent: created.originalContent })))
+  await waitFor(() => expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledTimes(3))
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.every(([input]) => input.jobPostingId === posting.id)).toBe(true)
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls[0][0]).toEqual(expect.objectContaining({ description: 'PDF 보관본' }))
+  expect(await screen.findByText(created.originalContent)).toBeInTheDocument()
+  expect(await screen.findByText('공고.pdf')).toBeInTheDocument()
+})
+
+it('채용공고 생성 후 일부 업로드 실패 시 실패 파일만 재시도하고 공고를 중복 생성하지 않는다', async () => {
+  postingApi.createJobPosting.mockResolvedValue(posting)
+  postingApi.updateJobPosting.mockResolvedValue(posting)
+  let failingAttempts = 0
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(async ({ file }: { file: File }) => {
+    if (file.name === '실패.pdf' && failingAttempts++ === 0) throw { apiError: { message: '일시적인 업로드 오류' } }
+    return postingAttachment(`saved-${file.name}`, file.name, file.type)
+  })
+
+  renderAt(`/companies/${company.id}`, <CompanyDetailPage />)
+  fireEvent.click(await screen.findByRole('button', { name: '새 채용공고' }))
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [
+    new File(['ok'], '성공.png', { type: 'image/png' }),
+    new File(['fail'], '실패.pdf', { type: 'application/pdf' }),
+  ] } })
+  fireEvent.click(screen.getByRole('button', { name: '채용공고 등록' }))
+
+  expect(await screen.findByText('채용공고 기본 정보는 저장되었습니다. 실패한 원본 파일만 다시 저장해 주세요.')).toBeInTheDocument()
+  expect(screen.getByText('일시적인 업로드 오류')).toBeInTheDocument()
+  expect(postingApi.createJobPosting).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: '채용공고 등록' }))
+
+  await waitFor(() => expect(failingAttempts).toBe(2))
+  expect(postingApi.createJobPosting).toHaveBeenCalledTimes(1)
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.filter(([input]) => input.file.name === '성공.png')).toHaveLength(1)
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.filter(([input]) => input.file.name === '실패.pdf')).toHaveLength(2)
+})
+
+it('채용공고 생성 저장 중에는 제출 버튼을 비활성화해 중복 생성을 막는다', async () => {
+  let resolve!: (value: typeof posting) => void
+  postingApi.createJobPosting.mockReturnValue(new Promise((done) => { resolve = done }))
+  renderPageFlow(`/companies/${company.id}`)
+  fireEvent.click(await screen.findByRole('button', { name: '새 채용공고' }))
+  fireEvent.click(screen.getByRole('button', { name: '채용공고 등록' }))
+
+  const saving = await screen.findByRole('button', { name: '저장 중…' })
+  expect(saving).toBeDisabled()
+  fireEvent.click(saving)
+  expect(postingApi.createJobPosting).toHaveBeenCalledTimes(1)
+  resolve(posting)
+  expect(await screen.findByRole('heading', { name: posting.title })).toBeInTheDocument()
 })
 
 it('채용공고 상세에서 원문을 일반 텍스트로 표시한다', async () => {
@@ -269,11 +366,92 @@ it('채용공고를 수정하고 삭제한다', async () => {
   renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
   fireEvent.click(await screen.findByRole('button', { name: '수정' }))
   fireEvent.change(screen.getByLabelText('공고명'), { target: { value: 'Changed' } })
+  fireEvent.change(screen.getByLabelText('채용공고 원본 텍스트'), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
-  await waitFor(() => expect(postingApi.updateJobPosting).toHaveBeenCalled())
+  await waitFor(() => expect(postingApi.updateJobPosting.mock.calls[0][0]).toEqual(expect.objectContaining({
+    input: expect.objectContaining({ originalContent: null }),
+  })))
   fireEvent.click(await screen.findByRole('button', { name: '삭제' }))
   expect(window.confirm).toHaveBeenCalled()
   await waitFor(() => expect(postingApi.deleteJobPosting.mock.calls[0][0]).toBe(posting.id))
+})
+
+it('채용공고 수정에서 기존 파일 정보·삭제와 신규 선택·붙여넣기를 함께 저장하고 재조회한다', async () => {
+  const first = postingAttachment('attachment-1', '기존 공고.png', 'image/png', '기존 설명')
+  const second = postingAttachment('attachment-2', '삭제할 공고.pdf', 'application/pdf')
+  const uploaded: ReturnType<typeof postingAttachment>[] = []
+  let saved = false
+  attachmentApi.listJobPostingAttachments.mockImplementation(async () => saved
+    ? [{ ...first, description: '변경된 설명' }, ...uploaded]
+    : [first, second])
+  attachmentApi.updateJobPostingAttachment.mockResolvedValue({ ...first, description: '변경된 설명' })
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(async ({ file, description }: { file: File; description: string | null }) => {
+    const saved = postingAttachment(`new-${uploaded.length + 1}`, file.name, file.type, description)
+    uploaded.push(saved)
+    return saved
+  })
+  attachmentApi.deleteJobPostingAttachment.mockImplementation(async () => { saved = true })
+  postingApi.updateJobPosting.mockResolvedValue({ ...posting, originalContent: '수정된 원본' })
+
+  renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }))
+  expect(await screen.findByText('기존 공고.png')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('채용공고 원본 텍스트'), { target: { value: '수정된 원본' } })
+  fireEvent.change(screen.getAllByLabelText('파일 설명 (선택)')[0], { target: { value: '변경된 설명' } })
+  fireEvent.click(screen.getAllByRole('button', { name: '삭제 예정' })[1])
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [new File(['pdf'], '신규.pdf', { type: 'application/pdf' })] } })
+  fireEvent.paste(screen.getByRole('button', { name: '캡처 이미지 붙여넣기' }), { clipboardData: { items: [
+    { kind: 'file', type: 'image/webp', getAsFile: () => new File(['webp'], '붙여넣기.webp', { type: 'image/webp' }) },
+  ] } })
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+
+  await waitFor(() => expect(postingApi.updateJobPosting.mock.calls[0][0]).toEqual(expect.objectContaining({ input: expect.objectContaining({ originalContent: '수정된 원본' }) })))
+  await waitFor(() => expect(attachmentApi.updateJobPostingAttachment).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: first.id, update: expect.objectContaining({ description: '변경된 설명' }) })))
+  expect(attachmentApi.deleteJobPostingAttachment).toHaveBeenCalledWith({ jobPostingId: posting.id, attachmentId: second.id })
+  expect(attachmentApi.uploadJobPostingAttachment).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(attachmentApi.listJobPostingAttachments.mock.calls.length).toBeGreaterThan(1))
+  expect(await screen.findByText('채용공고가 저장되었습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('변경된 설명')).toBeInTheDocument()
+  expect(screen.queryByText(second.originalFileName)).not.toBeInTheDocument()
+})
+
+it('채용공고 수정 취소 시 파일 초안을 폐기하고 다시 열면 서버 기준으로 복원한다', async () => {
+  const existing = postingAttachment('attachment-1', '기존 공고.png', 'image/png', '원래 설명')
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([existing])
+  renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
+
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }))
+  fireEvent.change(await screen.findByLabelText('파일 설명 (선택)'), { target: { value: '취소할 설명' } })
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [new File(['pdf'], '취소.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  expect(window.confirm).toHaveBeenCalledWith('저장하지 않은 채용공고 변경사항이 있습니다. 취소하시겠습니까?')
+
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }))
+  expect(await screen.findByLabelText('파일 설명 (선택)')).toHaveValue('원래 설명')
+  expect(screen.queryByText('취소.pdf')).not.toBeInTheDocument()
+})
+
+it('채용공고 수정의 일부 업로드 실패 재시도에서 성공 파일을 중복 업로드하지 않는다', async () => {
+  attachmentApi.listJobPostingAttachments.mockResolvedValue([])
+  postingApi.updateJobPosting.mockResolvedValue(posting)
+  let failedAttempts = 0
+  attachmentApi.uploadJobPostingAttachment.mockImplementation(async ({ file }: { file: File }) => {
+    if (file.name === '재시도.pdf' && failedAttempts++ === 0) throw { apiError: { message: '업로드 재시도 필요' } }
+    return postingAttachment(`saved-${file.name}`, file.name, file.type)
+  })
+  renderAt(`/job-postings/${posting.id}`, <JobPostingDetailPage />)
+
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }))
+  fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [
+    new File(['ok'], '저장됨.png', { type: 'image/png' }), new File(['retry'], '재시도.pdf', { type: 'application/pdf' }),
+  ] } })
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+  expect(await screen.findByText('성공한 변경사항은 저장되었습니다. 실패한 원본 파일만 다시 저장해 주세요.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+
+  await waitFor(() => expect(failedAttempts).toBe(2))
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.filter(([input]) => input.file.name === '저장됨.png')).toHaveLength(1)
+  expect(attachmentApi.uploadJobPostingAttachment.mock.calls.filter(([input]) => input.file.name === '재시도.pdf')).toHaveLength(2)
 })
 
 it('지원 기록이 연결된 채용공고 삭제의 409 메시지를 그대로 표시한다', async () => {

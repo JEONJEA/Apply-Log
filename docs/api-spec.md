@@ -277,7 +277,9 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 
 `description`은 `null` 가능이고 나머지는 필수다. `storageKey`와 서버 파일시스템 경로는 반환하지 않는다. URL의 `attachmentId`가 `jobPostingId`에 속하지 않거나 부모가 현재 사용자 소유가 아니면 `404`다. 다운로드는 검증된 `Content-Type`, `Content-Length`와 UTF-8 파일명을 포함한 안전한 `Content-Disposition: attachment`를 반환한다. 미리보기는 PNG, JPEG, WEBP, PDF, TXT만 허용하고 같은 소유권 검증 후 원본 `Content-Type`, `Content-Length`, `Content-Disposition: inline`을 반환한다. 미지원 MIME은 `400`, 실제 파일 누락은 공통 저장소 오류로 처리한다.
 
-지원 상세의 전체 수정 UI는 별도 통합 API 없이 `PATCH /job-postings/{id}`의 `originalContent`와 위 파일 API를 조합한다. 채용공고 기본 정보 → 원본 텍스트 → 기존 원본 파일 메타데이터 → 신규 원본 파일 → 삭제 예정 원본 파일 순으로 처리한다. POST 응답의 실제 `id`와 메타데이터를 편집 기준선으로 사용하므로 일부 실패 재시도에서 성공한 파일을 중복 업로드하지 않는다.
+새 지원 기록, 채용공고 단독 생성과 지원·채용공고 상세 수정 UI는 별도 통합 API 없이 채용공고 API와 위 파일 API를 조합한다. 생성 UI는 `POST /job-postings` 응답의 실제 `id`를 받은 뒤 로컬 대기 파일만 `POST /job-postings/{id}/attachments`로 업로드한다. 일부 업로드가 실패하면 생성된 공고와 성공 파일은 유지하고 실패 파일만 다시 전송한다.
+
+수정 UI는 `PATCH /job-postings/{id}`의 기본 정보·`originalContent` → 기존 원본 파일 메타데이터 → 신규 원본 파일 → 삭제 예정 원본 파일 순으로 처리한다. 각 성공 응답의 실제 `id`와 메타데이터를 로컬 편집 기준선으로 즉시 갱신하므로 일부 실패 재시도에서 성공한 PATCH·POST·DELETE를 반복하지 않는다. 이는 기존 REST API를 조합하는 프론트엔드 저장 규칙이며 API 요청·응답 계약 변경은 아니다.
 
 ## 8. 지원 기록 API
 

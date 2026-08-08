@@ -32,7 +32,7 @@ it('편집 모드는 신규 파일, 메타데이터와 삭제를 상위 초안�
   const pasteButton = screen.getByRole('button', { name: '캡처 이미지 붙여넣기' })
   expect(pasteButton).toBeEnabled()
   expect(pasteButton.tagName).toBe('BUTTON')
-  fireEvent.change(screen.getByLabelText('원본 파일 유형'), { target: { value: 'OTHER' } }); fireEvent.change(screen.getByLabelText('설명 (선택)'), { target: { value: '설명' } }); fireEvent.click(screen.getByRole('button', { name: '삭제 예정' }))
+  fireEvent.change(screen.getByLabelText('원본 파일 유형'), { target: { value: 'OTHER' } }); fireEvent.change(screen.getByLabelText('파일 설명 (선택)'), { target: { value: '설명' } }); fireEvent.click(screen.getByRole('button', { name: '삭제 예정' }))
   expect(onAdd).toHaveBeenCalled(); expect(onPatch).toHaveBeenCalledWith(attachment.id, { attachmentType: 'OTHER' }); expect(onRemove).toHaveBeenCalledWith(attachment.id)
   expect(api.uploadJobPostingAttachment).not.toHaveBeenCalled(); expect(api.updateJobPostingAttachment).not.toHaveBeenCalled(); expect(api.deleteJobPostingAttachment).not.toHaveBeenCalled()
 })

@@ -10,7 +10,9 @@ import { createCompany } from '../features/companies/api'
 import { useCompaniesQuery } from '../features/companies/hooks'
 import { createCoverLetterQuestion, upsertCoverLetterAnswer } from '../features/cover-letters/api'
 import type { AnswerStatus } from '../features/cover-letters/types'
-import { uploadJobPostingAttachment } from '../features/job-posting-attachments/api'
+import { JobPostingAttachmentsSection } from '../features/job-posting-attachments/components/JobPostingAttachmentsSection'
+import { JobPostingSourceSection } from '../features/job-posting-attachments/components/JobPostingSourceSection'
+import { useJobPostingAttachmentDraft } from '../features/job-posting-attachments/useJobPostingAttachmentDraft'
 import { createJobPosting } from '../features/job-postings/api'
 import { useJobPostingsQuery } from '../features/job-postings/hooks'
 import { createRecruitmentStage } from '../features/recruitment-stages/api'
@@ -40,7 +42,7 @@ export function ApplicationCreatePage() {
   const [stages, setStages] = useState<StageDraft[]>([newStage()])
   const [covers, setCovers] = useState<CoverDraft[]>([newCover()])
   const [submissionFiles, setSubmissionFiles] = useState<DraftQueuedFile[]>([])
-  const [postingFiles, setPostingFiles] = useState<DraftQueuedFile[]>([])
+  const postingSource = useJobPostingAttachmentDraft()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
@@ -97,11 +99,9 @@ export function ApplicationCreatePage() {
       })
       setSavedApplicationId(created.id)
       const failures: string[] = []
-      for (const queued of postingFiles) {
-        if (!resolvedPostingId) { failures.push(`채용공고 원본 파일 '${queued.file.name}' 업로드 실패: 기업 정보가 필요합니다.`); continue }
-        try { await uploadJobPostingAttachment({ jobPostingId: resolvedPostingId, file: queued.file,
-          attachmentType: queued.file.type === 'application/pdf' ? 'PDF' : 'SCREENSHOT', description: queued.description?.trim() || null }) }
-        catch (uploadError) { failures.push(`채용공고 원본 파일 '${queued.file.name}' 업로드 실패: ${getApiError(uploadError)?.message ?? '요청을 완료하지 못했습니다.'}`) }
+      if (postingSource.files.length) {
+        if (!resolvedPostingId) failures.push('채용공고 원본 파일 저장 실패: 기업 정보가 필요합니다.')
+        else failures.push(...(await postingSource.save(resolvedPostingId)).failures)
       }
       for (const [index, stage] of stages.entries()) {
         if (!stage.name.trim()) continue
@@ -161,14 +161,17 @@ export function ApplicationCreatePage() {
           <label>공고 URL<input aria-label="공고 URL" type="url" value={posting.sourceUrl} onChange={(e) => setPosting({ ...posting, sourceUrl: e.target.value })} /></label></div>}
     </WorkspaceSection>
 
-    <WorkspaceSection title="채용공고 원본" open>
-      {postingMode === 'new' ? <div className="job-posting-source-part"><h3>채용공고 원본 텍스트</h3><label className="source-text-label"><span className="visually-hidden">채용공고 원본 텍스트</span>
-        <textarea aria-label="채용공고 원본 텍스트" rows={12} placeholder="채용공고의 주요 내용이나 JD를 입력하거나 붙여넣으세요."
-          value={posting.originalContent} onChange={(e) => setPosting({ ...posting, originalContent: e.target.value })} /></label></div>
-        : <p className="field-help">선택한 기존 공고의 원본 텍스트는 변경하지 않고, 아래에서 원본 파일을 추가할 수 있습니다.</p>}
-      <div className="job-posting-source-part"><h3>채용공고 원본 파일</h3><DraftFileQueue label="원본 파일 추가" accept=".pdf,.png,.jpg,.jpeg,.webp"
-        files={postingFiles} onChange={setPostingFiles} pasteImages previewFiles descriptions /></div>
-    </WorkspaceSection>
+    {postingMode === 'new'
+      ? <JobPostingSourceSection mode="edit" originalContent={posting.originalContent || null}
+        onOriginalContentChange={(originalContent) => setPosting({ ...posting, originalContent: originalContent ?? '' })}
+        files={postingSource.files} onAdd={postingSource.add} onPatch={postingSource.patch}
+        onRemove={postingSource.remove} onRestore={postingSource.restore} />
+      : <WorkspaceSection title="채용공고 원본" open>
+        <p className="field-help">선택한 기존 공고의 원본 텍스트는 변경하지 않고, 아래에서 원본 파일을 추가할 수 있습니다.</p>
+        <div className="job-posting-source-part"><h3>채용공고 원본 파일</h3><JobPostingAttachmentsSection mode="edit"
+          jobPostingId={jobPostingId || undefined} files={postingSource.files} onAdd={postingSource.add}
+          onPatch={postingSource.patch} onRemove={postingSource.remove} onRestore={postingSource.restore} embedded /></div>
+      </WorkspaceSection>}
 
     <WorkspaceSection title="지원 정보" open><div className="domain-form draft-grid">
       <label>지원 연도<select aria-label="지원 연도" value={application.year} onChange={(e) => setApplication({ ...application, year: e.target.value })}>

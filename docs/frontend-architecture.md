@@ -130,6 +130,8 @@ features/applications/
 
 지원 상세는 `ApplicationDetailPage`와 `features/application-workspace/hooks/useApplicationEditor.ts`를 조합한다. 훅은 지원·채용공고·전형·자기소개서·제출 파일·채용공고 원본 파일의 서버 값을 하나의 편집 초안으로 복사하고 서버 ID, 임시 ID, 삭제 예정 상태와 항목별 저장 기준선을 관리한다. `JobPostingSourceSection`은 `originalContent` 입력/표시와 `JobPostingAttachmentsSection`을 한 카드로 조합한다. 파일 섹션은 조회 모드에서 Query·다운로드·서버 Blob 미리보기를 사용하고, 수정 모드에서는 훅이 전달한 초안만 변경해 자체 Mutation을 실행하지 않는다. 전체 저장은 채용공고 기본 정보 → 원본 텍스트 → 원본 파일 → 지원 → 전형 → 자기소개서 → 제출 파일 순으로 기존 API를 호출한다. 신규 문항이나 파일 생성 성공 뒤 후속 항목이 실패하면 실제 서버 ID와 기준선을 남겨 재시도에서 중복 생성·업로드하지 않는다. 성공한 부분은 기준선을 갱신하고 실패한 `File`과 입력값은 보존한다. 성공 시 관련 Query를 무효화하고 최종 성공 메시지 하나만 표시한다.
 
+`features/job-posting-attachments/useJobPostingAttachmentDraft.ts`는 세 채용공고 원본 편집 화면이 공유하는 파일 초안 경계다. 기존 서버 파일과 신규 `File`, 임시 키, 서버 ID, 삭제 예정, 파일별 오류, 메타데이터 기준선과 Object URL을 관리하고 `기존 메타데이터 PATCH → 신규 POST → 삭제 DELETE`를 수행한다. 성공 항목은 즉시 새 기준선으로 바꾸고 실패 항목만 dirty 상태로 남긴다. `useApplicationEditor`도 이 훅을 조합하며, 단독 공고 생성은 `useJobPostingCreateFlow`가 공고 생성·재시도 ID를 유지한 채 같은 훅을 호출한다.
+
 파일 목록 Query Key에는 부모 ID를 포함한다. 업로드·수정·삭제 성공 시 해당 부모 파일 목록만 무효화한다. 다운로드는 공통 인증 Axios에서 `responseType: 'blob'`으로 받고 응답 `Content-Disposition` 파일명을 우선하며, Object URL은 클릭 직후 해제한다. 전체 수정에서 선택하거나 붙여넣은 신규 이미지·PDF는 훅이 소유한 로컬 Object URL로 미리보고, 항목 제거·취소·업로드 성공·unmount·초안 초기화 시 Set에서 한 번만 제거하고 `URL.revokeObjectURL`을 호출한다.
 
 `features/cover-letters/`는 API 타입과 호출, `applicationId`를 포함한 Query Key·Mutation, Zod 스키마, 상태 라벨, Unicode 코드 포인트 유틸리티, 문항·답변 폼과 섹션을 소유한다. 모든 성공 Mutation은 해당 지원의 문항 목록 Query를 무효화한다. 답변 서버 상태를 페이지 컴포넌트나 별도 전역 상태에 복제하지 않는다.
@@ -147,6 +149,8 @@ features/applications/
 대시보드는 `features/dashboard`의 타입, API, Query 훅과 섹션 컴포넌트를 조합한다. `GET /dashboard`를 한 번 호출하며 Application, JobPosting, RecruitmentStage 생성·수정·삭제 성공 후 `dashboardKeys.all`만 명시적으로 무효화한다. 상태 라벨은 `features/applications/labels`, 전형 라벨은 `features/recruitment-stages/labels`를 재사용한다.
 
 통합 지원 화면은 `features/application-workspace`의 접기·펼치기 UI와 기존 기업·공고·지원·전형·자기소개서·파일 API를 조합한다. 공고 URL 다음에 `채용공고 원본` 섹션을 두고 원본 텍스트, 이미지·PDF 선택, 설명, Ctrl+V와 로컬 미리보기를 함께 제공한다. ID가 필요한 원본 파일과 다른 하위 데이터는 컴포넌트 로컬 상태에 대기시키며 기업 → 채용공고(원본 텍스트 포함) → 지원 → 원본 파일과 입력된 하위 항목만 순차 전송한다. Blob 미리보기 URL은 항목 제거 또는 unmount 시 해제한다.
+
+기업 상세의 채용공고 단독 생성과 채용공고 상세 수정도 같은 `JobPostingSourceSection`, `JobPostingAttachmentsSection`, `useJobPostingAttachmentDraft`를 사용한다. 단독 생성은 공고 ID가 생기기 전까지 파일을 로컬에 보관하고 생성 성공 후 업로드한다. 수정은 첨부 Query 응답으로 초안을 초기화하고 저장 성공 후 공고 상세·첨부 목록을 재조회하며, 취소 시 초안과 로컬 Object URL을 폐기한다.
 
 ## 5. 데이터와 상태 관리
 

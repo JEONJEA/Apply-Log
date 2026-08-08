@@ -179,7 +179,7 @@ it('지원 연도를 직접 입력하지 않고 연도 목록에서 선택해 �
 
 it('새 지원 화면에서 채용공고 원본 텍스트와 이미지·PDF·붙여넣기 파일을 한 영역에서 저장한다', async () => {
   renderRoutes('/applications/new')
-  expect(screen.getByText('채용공고 원본', { selector: 'summary' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '채용공고 원본' })).toBeInTheDocument()
   expect(screen.queryByLabelText('공고 원문')).not.toBeInTheDocument()
   expect(screen.queryByText('채용공고 자료', { selector: 'summary' })).not.toBeInTheDocument()
   const sourceText = screen.getByLabelText('채용공고 원본 텍스트')
@@ -581,7 +581,7 @@ it('원본 파일 일부 업로드 실패 후 성공 이미지는 중복 업로�
   fireEvent.click(await screen.findByRole('button', { name: '전체 수정' }))
   fireEvent.change(screen.getByLabelText('원본 파일 추가'), { target: { files: [new File(['png'], '성공.png', { type: 'image/png' }), new File(['pdf'], '실패.pdf', { type: 'application/pdf' })] } })
   fireEvent.click(screen.getAllByRole('button', { name: '전체 저장' })[0])
-  expect(await screen.findByText("채용공고 원본 파일 '실패.pdf' 저장 실패: PDF 업로드 실패")).toBeInTheDocument()
+  expect(await screen.findByText("채용공고 원본 파일 '실패.pdf' 업로드 실패: PDF 업로드 실패")).toBeInTheDocument()
   expect(screen.getByText('실패.pdf')).toBeInTheDocument()
   expect(screen.getByLabelText('실패.pdf PDF 미리보기')).toHaveAttribute('data', 'blob:preview')
   attachmentApi.uploadJobPostingAttachment.mockImplementation(({ file }: { file: File }) => Promise.resolve({ ...storedAttachment, id: `saved-${file.name}`, originalFileName: file.name, contentType: file.type, fileSize: file.size }))
