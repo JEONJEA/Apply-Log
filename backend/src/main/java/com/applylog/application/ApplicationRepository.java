@@ -22,6 +22,9 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Application> findForUpdateByIdAndUserId(UUID id, UUID userId);
     boolean existsByUserIdAndJobPostingId(UUID userId, UUID jobPostingId);
+
+    @Query(value = "select count(*) from applications where user_id = :userId and job_posting_id = :jobPostingId", nativeQuery = true)
+    long countAllByUserIdAndJobPostingId(@Param("userId") UUID userId, @Param("jobPostingId") UUID jobPostingId);
     long countByUserId(UUID userId);
 
     @Query("""

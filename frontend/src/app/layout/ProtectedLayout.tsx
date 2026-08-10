@@ -10,11 +10,12 @@ export function ProtectedLayout() {
   const currentUser = useCurrentUserQuery()
 
   const isHome = location.pathname === '/dashboard'
-  const isCompanies = location.pathname === '/companies'
+  const isCompanyView = location.pathname === '/applications' && new URLSearchParams(location.search).get('groupBy') === 'COMPANY'
+  const isCompanies = isCompanyView || location.pathname === '/companies'
     || location.pathname.startsWith('/companies/')
     || location.pathname.startsWith('/job-postings/')
-  const isApplications = location.pathname === '/applications'
-    || location.pathname.startsWith('/applications/')
+  const isApplications = (location.pathname === '/applications'
+    || location.pathname.startsWith('/applications/')) && !isCompanyView
   const isTrash = location.pathname === '/trash'
 
   const handleLogout = async () => {
@@ -35,7 +36,7 @@ export function ProtectedLayout() {
           <Link className="app-logo" to="/dashboard" aria-label="ApplyLog 홈">ApplyLog</Link>
           <nav className="primary-navigation" aria-label="주요 메뉴">
             <Link to="/dashboard" aria-current={isHome ? 'page' : undefined}>홈</Link>
-            <Link to="/companies" aria-current={isCompanies ? 'page' : undefined}>기업별 보기</Link>
+            <Link to="/applications?groupBy=COMPANY" aria-current={isCompanies ? 'page' : undefined}>기업별 보기</Link>
             <Link to="/applications" aria-current={isApplications ? 'page' : undefined}>지원 현황</Link>
             <Link to="/trash" aria-current={isTrash ? 'page' : undefined}>휴지통</Link>
             <Link className="header-new-application" to="/applications/new">+ 새 지원 기록</Link>

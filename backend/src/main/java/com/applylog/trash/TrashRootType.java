@@ -1,3 +1,3 @@
 package com.applylog.trash;
 
-public enum TrashRootType { COMPANY }
+public enum TrashRootType { COMPANY, APPLICATION }

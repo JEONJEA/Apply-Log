@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -43,6 +44,7 @@ class ApplicationIntegrationTest {
     @Autowired JobPostingRepository jobPostingRepository;
     @Autowired CompanyRepository companyRepository;
     @Autowired UserRepository userRepository;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
     private User other;
@@ -55,6 +57,11 @@ class ApplicationIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        for (String table : List.of("application_assets", "application_documents", "cover_letter_answers",
+                "cover_letter_questions", "recruitment_stages", "submission_files", "applications",
+                "job_posting_attachments", "job_postings", "companies", "trash_deletion_groups")) {
+            jdbc.update("delete from " + table);
+        }
         applicationRepository.deleteAll();
         jobPostingRepository.deleteAll();
         companyRepository.deleteAll();
@@ -93,6 +100,14 @@ class ApplicationIntegrationTest {
                 .andExpect(jsonPath("$.jobPosting").doesNotExist())
                 .andExpect(jsonPath("$.applicationYear").doesNotExist())
                 .andExpect(jsonPath("$.status").doesNotExist());
+    }
+
+    @Test
+    void usesDefaultPageTitleWhenTitleIsOmitted() throws Exception {
+        mockMvc.perform(post("/api/v1/applications").with(auth(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pageTitle").value("제목 없음"));
     }
 
     @Test
@@ -201,6 +216,7 @@ class ApplicationIntegrationTest {
     void usesUpdatedAtDescendingByDefaultAndValidatesPaginationAndSort() throws Exception {
         UUID olderId = createApplication(owner, firstPostingId, 2026, "FIRST_HALF", "FULL_TIME", "PLANNED", null, null);
         UUID newerId = createApplication(owner, secondPostingId, 2026, "SECOND_HALF", "INTERN", "APPLIED", null, null);
+        Thread.sleep(10);
         mockMvc.perform(patch("/api/v1/applications/{id}", olderId).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"updated\"}"))
                 .andExpect(status().isOk());
@@ -253,7 +269,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    void blocksPostingDeletionUntilOwnedApplicationIsDeleted() throws Exception {
+    void keepsPostingProtectedWhileDeletedApplicationIsInTrash() throws Exception {
         UUID id = createApplication(owner, firstPostingId, 2026, "FIRST_HALF", "FULL_TIME", "APPLIED", null, null);
         mockMvc.perform(delete("/api/v1/job-postings/{id}", firstPostingId).with(auth(owner)))
                 .andExpect(status().isConflict())
@@ -262,7 +278,8 @@ class ApplicationIntegrationTest {
 
         mockMvc.perform(delete("/api/v1/applications/{id}", id).with(auth(owner))).andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/v1/job-postings/{id}", firstPostingId).with(auth(owner)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다."));
     }
 
     private UUID createCompany(User user, String name) throws Exception {

@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.applylog.company.Company;
 import com.applylog.company.CompanyRepository;
+import com.applylog.application.ApplicationRepository;
 import com.applylog.global.error.InvalidRequestException;
 import com.applylog.global.error.ResourceConflictException;
 import com.applylog.global.error.ResourceNotFoundException;
@@ -34,16 +35,19 @@ public class JobPostingService {
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
     private final JobPostingUsageChecker usageChecker;
+    private final ApplicationRepository applicationRepository;
     private final JobPostingAttachmentCleanup attachmentCleanup;
 
     public JobPostingService(JobPostingRepository repository, CompanyRepository companyRepository,
                              UserRepository userRepository, JobPostingUsageChecker usageChecker,
-                             JobPostingAttachmentCleanup attachmentCleanup) {
+                             JobPostingAttachmentCleanup attachmentCleanup,
+                             ApplicationRepository applicationRepository) {
         this.repository = repository;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.usageChecker = usageChecker;
         this.attachmentCleanup = attachmentCleanup;
+        this.applicationRepository = applicationRepository;
     }
 
     @Transactional
@@ -104,7 +108,8 @@ public class JobPostingService {
     @Transactional
     public void delete(UUID userId, UUID postingId) {
         JobPosting posting = findOwned(userId, postingId);
-        if (usageChecker.hasApplications(userId, postingId)) {
+        if (usageChecker.hasApplications(userId, postingId)
+                || applicationRepository.countAllByUserIdAndJobPostingId(userId, postingId) > 0) {
             throw new ResourceConflictException("연결된 지원 기록이 있어 채용공고를 삭제할 수 없습니다.");
         }
         attachmentCleanup.deleteAllFor(posting);

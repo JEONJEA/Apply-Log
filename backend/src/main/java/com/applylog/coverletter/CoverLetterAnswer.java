@@ -44,6 +44,13 @@ public class CoverLetterAnswer extends TrashableEntity {
     @Column(nullable = false, columnDefinition = "LONGTEXT")
     private String content;
 
+    @Lob
+    @Column(name = "content_json", columnDefinition = "LONGTEXT")
+    private String contentJson;
+
+    @Column(name = "content_schema_version")
+    private Integer contentSchemaVersion;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AnswerStatus status;
@@ -83,6 +90,11 @@ public class CoverLetterAnswer extends TrashableEntity {
         }
     }
 
+    public void updateDocumentContent(String value, Integer schemaVersion) {
+        contentJson = value;
+        contentSchemaVersion = schemaVersion;
+    }
+
     private static Instant submissionTime() {
         return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
@@ -106,6 +118,8 @@ public class CoverLetterAnswer extends TrashableEntity {
     public UUID getId() { return id; }
     public CoverLetterQuestion getQuestion() { return question; }
     public String getContent() { return content; }
+    public String getContentJson() { return contentJson; }
+    public Integer getContentSchemaVersion() { return contentSchemaVersion; }
     public AnswerStatus getStatus() { return status; }
     public Instant getSubmittedAt() { return submittedAt; }
     public Instant getCreatedAt() { return createdAt; }

@@ -16,6 +16,9 @@ export interface ApplicationSummary {
   companyId: string | null
   companyName: string | null
   temporaryTitle: string | null
+  pageTitle?: string | null
+  companyNameSnapshot?: string | null
+  positionSnapshot?: string | null
   jobPostingTitle: string | null
   position: string | null
   applicationYear: number | null
@@ -42,6 +45,9 @@ export interface ApplicationDetail {
   id: string
   jobPosting: ApplicationJobPostingSummary | null
   temporaryTitle: string | null
+  pageTitle?: string | null
+  companyNameSnapshot?: string | null
+  positionSnapshot?: string | null
   applicationYear: number | null
   half: ApplicationHalf | null
   employmentType: EmploymentType | null
@@ -55,6 +61,9 @@ export interface ApplicationDetail {
 export interface ApplicationCreateInput {
   jobPostingId: string | null
   temporaryTitle?: string | null
+  pageTitle?: string | null
+  companyNameSnapshot?: string | null
+  positionSnapshot?: string | null
   applicationYear: number | null
   half: ApplicationHalf | null
   employmentType: EmploymentType | null

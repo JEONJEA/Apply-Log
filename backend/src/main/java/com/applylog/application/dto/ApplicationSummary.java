@@ -15,6 +15,9 @@ public record ApplicationSummary(
         UUID companyId,
         String companyName,
         String temporaryTitle,
+        String pageTitle,
+        String companyNameSnapshot,
+        String positionSnapshot,
         String jobPostingTitle,
         String position,
         Integer applicationYear,
@@ -32,7 +35,8 @@ public record ApplicationSummary(
         JobPosting posting = application.getJobPosting();
         return new ApplicationSummary(
                 application.getId(), posting == null ? null : posting.getId(), posting == null ? null : posting.getCompany().getId(),
-                posting == null ? null : posting.getCompany().getName(), application.getTemporaryTitle(),
+                posting == null ? application.getCompanyNameSnapshot() : posting.getCompany().getName(), application.getTemporaryTitle(),
+                application.getPageTitle(), application.getCompanyNameSnapshot(), application.getPositionSnapshot(),
                 posting == null ? null : posting.getTitle(), posting == null ? null : posting.getPosition(), application.getApplicationYear(), application.getHalf(),
                 application.getEmploymentType(), application.getAppliedAt(), application.getStatus(),
                 posting == null ? null : posting.getRecruitmentStartAt(),

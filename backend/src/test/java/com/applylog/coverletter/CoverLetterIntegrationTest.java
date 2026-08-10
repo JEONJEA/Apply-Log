@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -49,6 +50,7 @@ class CoverLetterIntegrationTest {
     @Autowired JobPostingRepository jobPostingRepository;
     @Autowired CompanyRepository companyRepository;
     @Autowired UserRepository userRepository;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
     private User other;
@@ -58,6 +60,11 @@ class CoverLetterIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        for (String table : List.of("trash_deletion_groups", "application_assets", "application_documents",
+                "cover_letter_answers", "cover_letter_questions", "recruitment_stages", "submission_files",
+                "applications", "job_posting_attachments", "job_postings", "companies", "users")) {
+            jdbc.update("delete from " + table);
+        }
         answerRepository.deleteAll();
         questionRepository.deleteAll();
         stageRepository.deleteAll();
@@ -286,14 +293,15 @@ class CoverLetterIntegrationTest {
     }
 
     @Test
-    void deletingApplicationPhysicallyDeletesQuestionsAndAnswers() throws Exception {
+    void deletingApplicationMovesQuestionsAndAnswersToTrash() throws Exception {
         UUID questionId = createQuestion(owner, firstApplicationId, "문항", 1, null);
         UUID answerId = upsertAnswer(owner, firstApplicationId, questionId, "답변", "SUBMITTED");
         mockMvc.perform(delete("/api/v1/applications/{id}", firstApplicationId).with(auth(owner)))
                 .andExpect(status().isNoContent());
-        if (questionRepository.existsById(questionId) || answerRepository.existsById(answerId)) {
-            throw new AssertionError("지원 기록 삭제 후 자기소개서 문항 또는 답변이 남아 있습니다.");
-        }
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "select count(*) from cover_letter_questions where id=? and deletion_group_id is not null", Long.class, questionId)).isOne();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "select count(*) from cover_letter_answers where id=? and deletion_group_id is not null", Long.class, answerId)).isOne();
     }
 
     private UUID createCompany(User user, String name) throws Exception {

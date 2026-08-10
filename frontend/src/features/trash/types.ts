@@ -1,4 +1,5 @@
 export interface TrashCompany {
+  rootType?: 'COMPANY' | 'APPLICATION'
   deletionGroupId: string
   companyId: string
   companyName: string

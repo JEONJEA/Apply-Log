@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.UUID;
 
 import com.applylog.application.Application;
+import com.applylog.application.ApplicationAsset;
+import com.applylog.application.ApplicationDocument;
+import com.applylog.application.ApplicationRepository;
 import com.applylog.company.Company;
 import com.applylog.company.CompanyRepository;
 import com.applylog.coverletter.CoverLetterAnswer;
@@ -33,19 +36,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class TrashService {
     private static final List<String> TABLES = List.of("companies", "job_postings", "applications",
             "recruitment_stages", "cover_letter_questions", "cover_letter_answers",
-            "submission_files", "job_posting_attachments");
+            "submission_files", "job_posting_attachments", "application_documents", "application_assets");
 
     private final CompanyRepository companyRepository;
+    private final ApplicationRepository applicationRepository;
     private final TrashDeletionGroupRepository groupRepository;
     private final EntityManager entityManager;
     private final FileStorage fileStorage;
     private final TrashProperties properties;
     private final Clock clock;
 
-    public TrashService(CompanyRepository companyRepository, TrashDeletionGroupRepository groupRepository,
+    public TrashService(CompanyRepository companyRepository, ApplicationRepository applicationRepository,
+                        TrashDeletionGroupRepository groupRepository,
                         EntityManager entityManager, FileStorage fileStorage,
                         TrashProperties properties, Clock clock) {
         this.companyRepository = companyRepository;
+        this.applicationRepository = applicationRepository;
         this.groupRepository = groupRepository;
         this.entityManager = entityManager;
         this.fileStorage = fileStorage;
@@ -79,6 +85,22 @@ public class TrashService {
             throw new ResourceConflictException("연결된 채용공고가 있어 기업을 삭제할 수 없습니다. 새 휴지통 이동 API를 사용해 주세요.");
         }
         trash(company, userId);
+    }
+
+    @Transactional
+    public void moveApplicationToTrash(UUID userId, UUID applicationId) {
+        Application application = applicationRepository.findForUpdateByIdAndUserId(applicationId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("지원 기록을 찾을 수 없습니다."));
+        TrashBundle bundle = loadApplicationBundle(application, true);
+        UUID groupId = UUID.randomUUID();
+        Instant deletedAt = clock.instant();
+        Instant purgeAt = deletedAt.plus(properties.retentionDays(), ChronoUnit.DAYS);
+        String rootName = firstNonBlank(application.getPageTitle(), application.getCompanyNameSnapshot(),
+                application.getTemporaryTitle(), "제목 없음");
+        groupRepository.save(TrashDeletionGroup.createApplication(groupId, application.getUser(), application.getId(),
+                rootName, deletedAt, purgeAt, bundle.counts()));
+        bundle.all().forEach(item -> item.moveToTrash(groupId, deletedAt, purgeAt));
+        entityManager.flush();
     }
 
     private CompanyTrashResponse trash(Company company, UUID userId) {
@@ -120,8 +142,10 @@ public class TrashService {
         TrashCounts expected = new TrashCounts(group.getJobPostingCount(), group.getApplicationCount(),
                 group.getRecruitmentStageCount(), group.getCoverLetterQuestionCount(),
                 group.getCoverLetterAnswerCount(), group.getSubmissionFileCount(),
-                group.getJobPostingAttachmentCount());
-        if (!actual.equals(expected) || countByGroup("companies", groupId) != 1) {
+                group.getJobPostingAttachmentCount(), group.getApplicationDocumentCount(), group.getApplicationAssetCount());
+        long rootCount = group.getRootType() == TrashRootType.COMPANY
+                ? countByGroup("companies", groupId) : countByGroup("applications", groupId);
+        if (!actual.equals(expected) || rootCount != 1) {
             throw new ResourceConflictException("삭제 그룹 데이터가 손상되어 복구할 수 없습니다.");
         }
         storageKeys(groupId).forEach(key -> {
@@ -163,7 +187,22 @@ public class TrashService {
                 .setParameter("parents", questions).setLockMode(lock ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE).getResultList();
         List<SubmissionFile> files = children(SubmissionFile.class, "application", applications, lock);
         List<JobPostingAttachment> attachments = children(JobPostingAttachment.class, "jobPosting", postings, lock);
-        return new TrashBundle(postings, applications, stages, questions, answers, files, attachments);
+        List<ApplicationDocument> documents = children(ApplicationDocument.class, "application", applications, lock);
+        List<ApplicationAsset> assets = children(ApplicationAsset.class, "application", applications, lock);
+        return new TrashBundle(postings, applications, stages, questions, answers, files, attachments, documents, assets);
+    }
+
+    private TrashBundle loadApplicationBundle(Application application, boolean lock) {
+        List<Application> applications = List.of(application);
+        List<RecruitmentStage> stages = children(RecruitmentStage.class, "application", applications, lock);
+        List<CoverLetterQuestion> questions = children(CoverLetterQuestion.class, "application", applications, lock);
+        List<CoverLetterAnswer> answers = questions.isEmpty() ? List.of() : entityManager.createQuery(
+                "select a from CoverLetterAnswer a where a.question in :parents", CoverLetterAnswer.class)
+                .setParameter("parents", questions).setLockMode(lock ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE).getResultList();
+        List<SubmissionFile> files = children(SubmissionFile.class, "application", applications, lock);
+        List<ApplicationDocument> documents = children(ApplicationDocument.class, "application", applications, lock);
+        List<ApplicationAsset> assets = children(ApplicationAsset.class, "application", applications, lock);
+        return new TrashBundle(List.of(), applications, stages, questions, answers, files, List.of(), documents, assets);
     }
 
     private <T> List<T> query(Class<T> type, String jpql, UUID userId, UUID companyId, boolean lock) {
@@ -181,7 +220,8 @@ public class TrashService {
         return new TrashCounts(countByGroup("job_postings", groupId), countByGroup("applications", groupId),
                 countByGroup("recruitment_stages", groupId), countByGroup("cover_letter_questions", groupId),
                 countByGroup("cover_letter_answers", groupId), countByGroup("submission_files", groupId),
-                countByGroup("job_posting_attachments", groupId));
+                countByGroup("job_posting_attachments", groupId), countByGroup("application_documents", groupId),
+                countByGroup("application_assets", groupId));
     }
 
     private long countByGroup(String table, UUID groupId) {
@@ -195,6 +235,8 @@ public class TrashService {
                 .setParameter("id", groupId).getResultList();
         keys.addAll(entityManager.createNativeQuery("select storage_key from job_posting_attachments where deletion_group_id = :id")
                 .setParameter("id", groupId).getResultList());
+        keys.addAll(entityManager.createNativeQuery("select storage_key from application_assets where deletion_group_id = :id")
+                .setParameter("id", groupId).getResultList());
         return keys;
     }
 
@@ -206,13 +248,19 @@ public class TrashService {
     private record TrashBundle(List<JobPosting> postings, List<Application> applications,
             List<RecruitmentStage> stages, List<CoverLetterQuestion> questions,
             List<CoverLetterAnswer> answers, List<SubmissionFile> files,
-            List<JobPostingAttachment> attachments) {
+            List<JobPostingAttachment> attachments, List<ApplicationDocument> documents,
+            List<ApplicationAsset> assets) {
         TrashCounts counts() { return new TrashCounts(postings.size(), applications.size(), stages.size(), questions.size(),
-                answers.size(), files.size(), attachments.size()); }
+                answers.size(), files.size(), attachments.size(), documents.size(), assets.size()); }
         List<TrashableEntity> all() {
             java.util.ArrayList<TrashableEntity> all = new java.util.ArrayList<>();
             all.addAll(postings); all.addAll(applications); all.addAll(stages); all.addAll(questions);
-            all.addAll(answers); all.addAll(files); all.addAll(attachments); return all;
+            all.addAll(answers); all.addAll(files); all.addAll(attachments); all.addAll(documents); all.addAll(assets); return all;
         }
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) if (value != null && !value.isBlank()) return value.trim();
+        return "제목 없음";
     }
 }

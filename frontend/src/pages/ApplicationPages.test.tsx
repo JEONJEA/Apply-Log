@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ApplicationCreatePage } from './ApplicationCreatePage'
 import { ApplicationDetailPage } from './ApplicationDetailPage'
@@ -116,9 +116,11 @@ it('지원 목록의 로딩, 빈 데이터와 오류 상태를 표시한다', as
 it('지원 목록에 한글 라벨과 상세 링크를 표시한다', async () => {
   renderRoutes('/applications')
   expect(await screen.findByRole('link', { name: company.name })).toHaveAttribute('href', `/applications/${summary.id}`)
-  expect(screen.getByText(/2026년 상반기/)).toBeInTheDocument()
-  expect(screen.getAllByText('정규직').length).toBeGreaterThan(0)
-  expect(screen.getByText('지원 완료', { selector: '.status-badge' })).toBeInTheDocument()
+  expect(screen.getByText('2026년')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '상반기' })).toBeInTheDocument()
+  const record = screen.getByRole('article')
+  expect(within(record).queryByText('정규직')).not.toBeInTheDocument()
+  expect(within(record).queryByText('지원 완료', { selector: '.status-badge' })).not.toBeInTheDocument()
 })
 
 it('복수 상태와 고용 형태 필터를 URL에 동기화하고 새 검색을 첫 페이지로 조회한다', async () => {

@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -45,6 +46,7 @@ class RecruitmentStageIntegrationTest {
     @Autowired JobPostingRepository jobPostingRepository;
     @Autowired CompanyRepository companyRepository;
     @Autowired UserRepository userRepository;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
     private User other;
@@ -54,6 +56,11 @@ class RecruitmentStageIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        for (String table : List.of("trash_deletion_groups", "application_assets", "application_documents",
+                "cover_letter_answers", "cover_letter_questions", "recruitment_stages", "submission_files",
+                "applications", "job_posting_attachments", "job_postings", "companies", "users")) {
+            jdbc.update("delete from " + table);
+        }
         stageRepository.deleteAll();
         applicationRepository.deleteAll();
         jobPostingRepository.deleteAll();
@@ -204,14 +211,13 @@ class RecruitmentStageIntegrationTest {
     }
 
     @Test
-    void deletingApplicationPhysicallyDeletesItsStages() throws Exception {
+    void deletingApplicationMovesItsStagesToTrash() throws Exception {
         UUID stageId = createStage(owner, firstApplicationId, "서류", 1, "PENDING");
         mockMvc.perform(delete("/api/v1/applications/{id}", firstApplicationId).with(auth(owner)))
                 .andExpect(status().isNoContent());
 
-        if (stageRepository.existsById(stageId)) {
-            throw new AssertionError("지원 기록 삭제 후 전형 단계가 남아 있습니다.");
-        }
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "select count(*) from recruitment_stages where id=? and deletion_group_id is not null", Long.class, stageId)).isOne();
     }
 
     private UUID createCompany(User user, String name) throws Exception {

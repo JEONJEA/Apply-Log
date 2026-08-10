@@ -313,7 +313,7 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-`jobPostingId`와 최대 255자의 `temporaryTitle` 중 하나가 필요하다. 기업·공고가 아직 정해지지 않은 기록은 `jobPostingId: null`과 실제 사용자 입력 `temporaryTitle`로 생성한다. `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`는 모두 `null` 가능하다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다. 기업은 있지만 공고 세부 내용이 없으면 임의의 공고명·직무·날짜를 채우지 않은 채용공고에 연결할 수 있다.
+`jobPostingId`, `temporaryTitle`, `pageTitle`은 모두 선택이다. 제목이 비어 있으면 서버가 `pageTitle: "제목 없음"`으로 저장한다. 새 문서형 지원 기록은 기업·공고 없이 `jobPostingId: null`로 생성할 수 있으며, 문서의 기업명 섹션은 `companyNameSnapshot`으로 함께 보내 목록의 기업별 보기·검색에 사용한다. `positionSnapshot`도 선택 입력이다. `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`는 모두 `null` 가능하다. 시즌 값은 `appliedAt`에서 자동 계산하지 않는다. 기업은 있지만 공고 세부 내용이 없으면 임의의 공고명·직무·날짜를 채우지 않은 채용공고에 연결할 수 있다.
 
 목록 항목 성공:
 
@@ -335,7 +335,27 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 }
 ```
 
-상세는 `id`, `jobPosting: { id, companyId, companyName, title, position }`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`, `createdAt`, `updatedAt`을 반환한다. 목록은 평면 공고 정보와 `recruitmentStartAt`, `recruitmentDeadlineAt`, 선택 `nextStage`를 반환한다. `nextStage`는 미래 `scheduledAt`이 있고 `FAILED`·`SKIPPED`가 아닌 단계 중 가장 가까운 하나이며, 목록의 현재 페이지 지원 ID들을 한 번에 조회해 채운다. `appliedAt`과 `memo`는 `null` 가능이며 원문, 전형, 자기소개서와 파일은 포함하지 않는다. 수정 요청에서는 `jobPostingId`를 변경할 수 없고 위 가변 필드 중 하나 이상을 보내야 한다.
+상세는 `id`, `jobPosting: { id, companyId, companyName, title, position }`, `temporaryTitle`, `pageTitle`, `companyNameSnapshot`, `positionSnapshot`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo`, `createdAt`, `updatedAt`을 반환한다. 목록은 평면 공고 정보와 페이지 제목·스냅샷, `recruitmentStartAt`, `recruitmentDeadlineAt`, 선택 `nextStage`를 반환한다. `nextStage`는 미래 `scheduledAt`이 있고 `FAILED`·`SKIPPED`가 아닌 단계 중 가장 가까운 하나이며, 목록의 현재 페이지 지원 ID들을 한 번에 조회해 채운다. `appliedAt`과 `memo`는 `null` 가능이며 원문, 전형, 자기소개서와 파일은 포함하지 않는다. 수정 요청에서는 `jobPostingId`를 변경할 수 없고 `pageTitle`, `companyNameSnapshot`, `positionSnapshot`, `applicationYear`, `half`, `employmentType`, `appliedAt`, `status`, `memo` 중 하나 이상을 보내야 한다. `pageTitle`을 비우면 `제목 없음`으로 저장한다.
+
+지원 기록 삭제는 즉시 물리 삭제하지 않고 `TrashDeletionGroup(rootType=APPLICATION)`으로 이동한다. `/trash/companies` 응답에는 기업 그룹과 지원 기록 그룹이 함께 포함되며, 지원 기록 그룹은 `rootType`, `rootId`, `rootName`과 문서·Asset 개수를 반환한다. 기존 restore 경로로 복구할 수 있고, 보관 기간이 지나면 파일과 데이터가 함께 영구 삭제된다.
+
+## 8.1 지원 페이지 문서·Asset API
+
+| 메서드·경로 | 인증 | Path | Query | Body | 성공 | 주요 오류 |
+|---|---:|---|---|---|---|---|
+| `GET /applications/{applicationId}/document` | O | `applicationId: UUID` | 없음 | 없음 | `200 ApplicationDocumentResponse` | 401, 404 |
+| `PUT /applications/{applicationId}/document` | O | `applicationId: UUID` | 없음 | `ApplicationDocumentUpdateRequest` | `200 ApplicationDocumentResponse` | 400, 401, 404, 409 |
+| `POST /applications/{applicationId}/assets` | O | `applicationId: UUID` | 없음 | multipart `file`, `purpose`, `description?` | `201 ApplicationAssetResponse` | 400, 401, 404, 500 |
+| `GET /applications/{applicationId}/assets` | O | `applicationId: UUID` | 없음 | 없음 | `200 ApplicationAssetResponse[]` | 401, 404 |
+| `GET /applications/{applicationId}/assets/{assetId}/download` | O | 두 UUID | 없음 | 없음 | `200 binary` | 401, 404 |
+| `GET /applications/{applicationId}/assets/{assetId}/preview` | O | 두 UUID | 없음 | 없음 | `200 binary` | 400, 401, 404, 500 |
+| `DELETE /applications/{applicationId}/assets/{assetId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404, 500 |
+
+문서 응답은 `schemaVersion`, `content`, `revision`을 반환한다. `content`는 다음 7개 배열을 항상 포함하는 JSON 객체다: `COMPANY_NAME`, `COMPANY_INFO`, `APPLICATION_PERIOD`, `RECRUITMENT_STAGE`, `COVER_LETTER`, `JOB_POSTING`, `SUBMISSION`. 블록은 문서 편집기에서 검증한 JSON으로 저장하며 현재 `paragraph`, `link`, `image`, `file`, `cover_question`을 사용한다. 이미지·파일 블록은 `assetId`만 참조하고 저장 키는 노출하지 않는다.
+
+문서 수정 요청의 `content.schemaVersion`은 현재 `1`이어야 하며 모든 섹션 배열을 보내야 한다. 최초 문서는 `revision: 0`으로 생성되고 이후 저장은 현재 revision과 일치해야 한다. 다른 revision이면 `409 RESOURCE_CONFLICT`다. URL의 지원 기록 소유권은 문서와 Asset 조회·변경·다운로드·미리보기 모두에서 확인하며, 다른 사용자의 자원이나 부모가 다른 Asset은 `404`로 처리한다.
+
+Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일은 20MB 이하이며 PDF, DOC, DOCX, HWP, HWPX, PPT, PPTX, XLS, XLSX, TXT, PNG, JPG, JPEG, WEBP를 허용한다. 응답에는 `id`, `purpose`, `originalFileName`, `contentType`, `fileSize`, `description`, `createdAt`, `updatedAt`만 포함하고 `storageKey`는 반환하지 않는다. 다운로드는 `attachment`, 미리보기는 `inline` Content-Disposition을 사용한다.
 
 ## 9. 전형 단계 API
 

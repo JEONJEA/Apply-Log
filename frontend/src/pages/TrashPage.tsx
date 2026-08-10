@@ -24,7 +24,7 @@ export function TrashPage() {
   }
 
   return <section className="workspace-page">
-    <header className="page-heading"><div><h1>휴지통</h1><p>삭제한 기업과 관련 데이터는 표시된 영구 삭제 예정일까지 복구할 수 있습니다.</p></div></header>
+    <header className="page-heading"><div><h1>휴지통</h1><p>삭제한 기업과 지원 기록은 표시된 영구 삭제 예정일까지 복구할 수 있습니다.</p></div></header>
     {success && <p role="status" className="success-message">{success}</p>}
     <div className="panel">
       {trash.isPending && <p role="status">휴지통을 불러오는 중입니다.</p>}
@@ -32,6 +32,7 @@ export function TrashPage() {
       {trash.data?.length === 0 && <p className="empty-state">휴지통이 비어 있습니다.</p>}
       <div className="card-list">{trash.data?.map((item) => <article className={`item-card ${item.remainingDays <= 3 ? 'trash-expiring' : ''}`} key={item.deletionGroupId}>
         <h2>{item.companyName}</h2>
+        <p className="muted">{item.rootType === 'APPLICATION' ? '지원 기록' : '기업'} 항목</p>
         <p>삭제 시각 {new Date(item.deletedAt).toLocaleString('ko-KR')}</p>
         <p>영구 삭제 예정일 {new Date(item.purgeAt).toLocaleString('ko-KR')}</p>
         <p><strong>{item.remainingDays <= 3 ? `복구 기한 임박: ${item.remainingDays}일 남음` : `${item.remainingDays}일 남음`}</strong></p>
@@ -43,7 +44,7 @@ export function TrashPage() {
       <div className="confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="restore-title" tabIndex={-1}
         ref={dialogRef} onKeyDown={(event) => { trapTab(event); if (event.key === 'Escape' && !restore.isPending) setSelected(null) }}>
         <h2 id="restore-title">{selected.companyName} 복구</h2>
-        <p>기업과 모든 관련 데이터가 함께 복구됩니다.</p>
+        <p>{selected.rootType === 'APPLICATION' ? '지원 기록과 관련 파일이 함께 복구됩니다.' : '기업과 모든 관련 데이터가 함께 복구됩니다.'}</p>
         {restore.isError && <p role="alert" className="form-error">{getApiError(restore.error)?.message ?? '복구하지 못했습니다.'}</p>}
         <div className="button-row modal-actions">
           <button type="button" className="secondary" disabled={restore.isPending} onClick={() => setSelected(null)}>취소</button>

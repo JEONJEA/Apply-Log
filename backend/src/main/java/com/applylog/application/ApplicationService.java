@@ -22,8 +22,8 @@ import com.applylog.jobposting.JobPosting;
 import com.applylog.jobposting.JobPostingRepository;
 import com.applylog.user.User;
 import com.applylog.user.UserRepository;
-import com.applylog.submissionfile.SubmissionFileCleanup;
 import com.applylog.recruitment.RecruitmentStageRepository;
+import com.applylog.trash.TrashService;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ApplicationService {
+    public static final String DEFAULT_PAGE_TITLE = "제목 없음";
     private static final Set<String> SORT_FIELDS = Set.of(
             "updatedAt", "createdAt", "applicationYear", "appliedAt", "status"
     );
@@ -40,20 +41,20 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final JobPostingRepository jobPostingRepository;
     private final UserRepository userRepository;
-    private final SubmissionFileCleanup submissionFileCleanup;
+    private final TrashService trashService;
     private final RecruitmentStageRepository recruitmentStageRepository;
     private final Clock clock;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               JobPostingRepository jobPostingRepository,
                               UserRepository userRepository,
-                              SubmissionFileCleanup submissionFileCleanup,
+                              TrashService trashService,
                               RecruitmentStageRepository recruitmentStageRepository,
                               Clock clock) {
         this.applicationRepository = applicationRepository;
         this.jobPostingRepository = jobPostingRepository;
         this.userRepository = userRepository;
-        this.submissionFileCleanup = submissionFileCleanup;
+        this.trashService = trashService;
         this.recruitmentStageRepository = recruitmentStageRepository;
         this.clock = clock;
     }
@@ -64,13 +65,21 @@ public class ApplicationService {
                 .orElseThrow(() -> new ResourceNotFoundException("사용자를 찾을 수 없습니다."));
         JobPosting posting = request.jobPostingId() == null ? null : findOwnedPosting(userId, request.jobPostingId());
         String temporaryTitle = normalizeTemporaryTitle(request.temporaryTitle());
-        if (posting == null && temporaryTitle == null) throw invalid("temporaryTitle", "기업명 또는 임시 기록 제목이 필요합니다.");
+        String pageTitle = normalizePageTitle(request.pageTitle());
         if (request.applicationYear() != null) validateYear(request.applicationYear(), "applicationYear");
 
         Application application = Application.create(
                 user, posting, temporaryTitle, request.applicationYear(), request.half(), request.employmentType(),
                 toInstant(request.appliedAt()), request.status(), request.memo()
         );
+        application.updatePageTitle(pageTitle == null ? (temporaryTitle == null ? DEFAULT_PAGE_TITLE : temporaryTitle) : pageTitle);
+        if (posting != null) application.updateSnapshots(posting.getCompany().getName(), posting.getPosition());
+        if (request.companyNameSnapshot() != null) {
+            application.updateCompanyNameSnapshot(normalizeSnapshot(request.companyNameSnapshot(), "companyNameSnapshot"));
+        }
+        if (request.positionSnapshot() != null) {
+            application.updatePositionSnapshot(normalizeSnapshot(request.positionSnapshot(), "positionSnapshot"));
+        }
         return ApplicationDetail.from(applicationRepository.save(application));
     }
 
@@ -138,14 +147,22 @@ public class ApplicationService {
         if (request.hasMemo()) {
             application.updateMemo(request.memo());
         }
+        if (request.hasPageTitle()) {
+            String pageTitle = normalizePageTitle(request.pageTitle());
+            application.updatePageTitle(pageTitle == null ? DEFAULT_PAGE_TITLE : pageTitle);
+        }
+        if (request.hasCompanyNameSnapshot()) {
+            application.updateCompanyNameSnapshot(normalizeSnapshot(request.companyNameSnapshot(), "companyNameSnapshot"));
+        }
+        if (request.hasPositionSnapshot()) {
+            application.updatePositionSnapshot(normalizeSnapshot(request.positionSnapshot(), "positionSnapshot"));
+        }
         return ApplicationDetail.from(application);
     }
 
     @Transactional
     public void delete(UUID userId, UUID applicationId) {
-        Application application = findOwned(userId, applicationId);
-        submissionFileCleanup.deleteAllFor(application);
-        applicationRepository.delete(application);
+        trashService.moveApplicationToTrash(userId, applicationId);
     }
 
     private Specification<Application> ownedBy(UUID userId) {
@@ -163,9 +180,19 @@ public class ApplicationService {
         if (value == null || value.isBlank()) return specification;
         String escaped = escapeLike(value);
         return specification.and((root, query, cb) -> {
-            Path<String> path = "company".equals(relation)
-                    ? root.get("jobPosting").get("company").get(field)
-                    : root.get(relation).get(field);
+            if ("company".equals(relation)) {
+                Path<String> postingPath = root.get("jobPosting").get("company").get(field);
+                Path<String> snapshotPath = root.get("companyNameSnapshot");
+                return cb.or(cb.like(cb.lower(postingPath), "%" + escaped + "%", '\\'),
+                        cb.like(cb.lower(snapshotPath), "%" + escaped + "%", '\\'));
+            }
+            if ("jobPosting".equals(relation) && "position".equals(field)) {
+                Path<String> postingPath = root.get(relation).get(field);
+                Path<String> snapshotPath = root.get("positionSnapshot");
+                return cb.or(cb.like(cb.lower(postingPath), "%" + escaped + "%", '\\'),
+                        cb.like(cb.lower(snapshotPath), "%" + escaped + "%", '\\'));
+            }
+            Path<String> path = root.get(relation).get(field);
             return cb.like(cb.lower(path), "%" + escaped + "%", '\\');
         });
     }
@@ -189,6 +216,20 @@ public class ApplicationService {
         if (value == null || value.isBlank()) return null;
         String normalized = value.trim();
         if (normalized.length() > 255) throw invalid("temporaryTitle", "임시 기록 제목은 255자 이하여야 합니다.");
+        return normalized;
+    }
+
+    private String normalizePageTitle(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > 255) throw invalid("pageTitle", "지원 기록 제목은 255자 이하여야 합니다.");
+        return normalized;
+    }
+
+    private String normalizeSnapshot(String value, String field) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > 200) throw invalid(field, field.equals("companyNameSnapshot") ? "기업명은 200자 이하여야 합니다." : "직무는 200자 이하여야 합니다.");
         return normalized;
     }
 
