@@ -12,7 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TrashPurgeProcessor {
     private static final List<String> DELETE_ORDER = List.of("cover_letter_answers", "cover_letter_questions",
-            "recruitment_stages", "submission_files", "applications", "job_posting_attachments",
+            "recruitment_stages", "submission_files", "application_documents", "application_assets",
+            "applications", "job_posting_attachments",
             "job_postings", "companies");
 
     private final TrashDeletionGroupRepository repository;
@@ -56,6 +57,9 @@ public class TrashPurgeProcessor {
                 .setParameter("id", groupId).getResultList());
         keys.addAll(entityManager.createNativeQuery(
                 "select storage_key from job_posting_attachments where deletion_group_id=:id")
+                .setParameter("id", groupId).getResultList());
+        keys.addAll(entityManager.createNativeQuery(
+                "select storage_key from application_assets where deletion_group_id=:id")
                 .setParameter("id", groupId).getResultList());
         return keys;
     }

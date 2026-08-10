@@ -12,8 +12,7 @@ import { OAuthCallbackPage } from '../../pages/OAuthCallbackPage'
 import { NotFoundPage } from '../../pages/NotFoundPage'
 import { JobPostingDetailPage } from '../../pages/JobPostingDetailPage'
 import { ApplicationsPage } from '../../pages/ApplicationsPage'
-import { ApplicationCreatePage } from '../../pages/ApplicationCreatePage'
-import { ApplicationDetailPage } from '../../pages/ApplicationDetailPage'
+import { ApplicationDocumentPage } from '../../pages/ApplicationDocumentPage'
 import { TrashPage } from '../../pages/TrashPage'
 
 const router = createBrowserRouter([
@@ -35,8 +34,8 @@ const router = createBrowserRouter([
               { path: 'companies/:companyId', element: <CompanyDetailPage /> },
               { path: 'job-postings/:jobPostingId', element: <JobPostingDetailPage /> },
               { path: 'applications', element: <ApplicationsPage /> },
-              { path: 'applications/new', element: <ApplicationCreatePage /> },
-              { path: 'applications/:applicationId', element: <ApplicationDetailPage /> },
+              { path: 'applications/new', element: <ApplicationDocumentPage /> },
+              { path: 'applications/:applicationId', element: <ApplicationDocumentPage /> },
               { path: 'trash', element: <TrashPage /> },
             ],
           },

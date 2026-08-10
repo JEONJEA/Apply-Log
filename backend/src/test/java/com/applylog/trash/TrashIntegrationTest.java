@@ -103,7 +103,7 @@ class TrashIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("cover_letter_answers", "cover_letter_questions", "recruitment_stages",
+        for (String table : List.of("application_assets", "application_documents", "cover_letter_answers", "cover_letter_questions", "recruitment_stages",
                 "submission_files", "applications", "job_posting_attachments", "job_postings", "companies",
                 "trash_deletion_groups", "users")) jdbc.update("delete from " + table);
         owner = users.save(User.createSocial("trash-owner@example.com", "Owner", null));

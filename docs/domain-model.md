@@ -122,13 +122,17 @@ erDiagram
 
 ### 3.5 Application
 
-특정 채용공고에 대한 사용자의 지원 기록이다.
+사용자의 지원 기록과 문서 페이지 메타데이터다. 기존 채용공고 연결은 호환성과 대시보드 집계를 위해 선택적으로 유지한다.
 
 | 필드 | 타입 예시 | 필수 | 제약/설명 |
 |---|---|---:|---|
 | id | UUID | O | PK |
 | userId | UUID | O | FK → User, 소유자 |
-| jobPostingId | UUID | O | FK → JobPosting |
+| jobPostingId | UUID | X | FK → JobPosting, 문서형 빈 페이지에서는 null |
+| temporaryTitle | String(255) | X | 기존 임시 기록 제목 또는 문서 생성 호환용 제목 |
+| pageTitle | String(255) | X | 문서 페이지 제목 |
+| companyNameSnapshot | String(200) | X | 연결 공고가 없을 때 목록 검색·표시용 기업명 스냅샷 |
+| positionSnapshot | String(200) | X | 연결 공고가 없을 때 목록 검색·표시용 직무 스냅샷 |
 | applicationYear | Integer | X | 사용자가 지정하는 채용 시즌 연도, 입력 시 4자리 |
 | half | ApplicationHalf | X | 사용자가 지정하는 시즌 반기 |
 | appliedAt | Instant | X | 실제 지원 일시, 모든 지원 상태에서 선택 입력 |
@@ -138,9 +142,17 @@ erDiagram
 | createdAt | Instant | O | 생성 시각 |
 | updatedAt | Instant | O | 수정 시각 |
 
-규칙: `jobPostingId`와 `temporaryTitle` 중 하나는 필요하다. 지원 정보 필드는 모두 선택 입력이며 입력하지 않은 값을 임의 기본값으로 대체하지 않는다. `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는다. 공고가 연결되면 `JobPosting.userId`와 `Application.userId`는 같아야 한다.
+규칙: `jobPostingId`, `temporaryTitle`, `pageTitle`은 모두 선택이며 제목이 비어 있으면 `pageTitle="제목 없음"`으로 저장한다. 지원 정보 필드는 모두 선택 입력이며 `applicationYear`와 `half`는 `appliedAt`에서 자동 계산하지 않는다. 공고가 연결되면 `JobPosting.userId`와 `Application.userId`는 같아야 한다. 문서형 페이지의 기업명·직무는 `companyNameSnapshot`·`positionSnapshot`으로 목록 검색과 기업별 그룹에 사용한다.
 
-### 3.6 RecruitmentStage
+### 3.6 ApplicationDocument
+
+지원 기록과 1:1로 연결되는 문서 본문이다. `schemaVersion`과 `revision`을 함께 저장하며 본문은 서버에서 검증하는 JSON 블록이다. `sections`에는 `COMPANY_NAME`, `COMPANY_INFO`, `APPLICATION_PERIOD`, `RECRUITMENT_STAGE`, `COVER_LETTER`, `JOB_POSTING`, `SUBMISSION` 배열이 항상 존재한다. 이미지·파일 블록은 `ApplicationAsset.id`만 참조한다.
+
+### 3.7 ApplicationAsset
+
+지원 페이지에 붙여넣거나 드롭한 실제 파일의 메타데이터다. `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이며 실제 바이트는 서버 생성 저장 키로 파일 저장소에 보관한다. 지원 기록과 Asset의 소유자는 항상 일치해야 하고 API 응답에는 저장 키를 노출하지 않는다. 지원 기록 삭제 시 즉시 물리 삭제하지 않고 관련 문서·Asset·제출 파일과 함께 지원 기록 휴지통 그룹으로 이동하며, 보관 기간 만료 시 실제 파일과 메타데이터를 함께 영구 삭제한다.
+
+### 3.8 RecruitmentStage
 
 지원 과정의 개별 전형 단계를 나타낸다. 단계 종류를 고정하지 않고 사용자가 `name`으로 표현한다.
 
@@ -159,7 +171,7 @@ erDiagram
 
 규칙: `name`은 앞뒤 공백을 제거한 뒤 비어 있지 않아야 하고 `sequence`는 1 이상이다. `(applicationId, sequence)`는 유일하며 단계 삭제 후 남은 순서를 자동 재정렬하지 않는다. `completedAt`은 `scheduledAt` 이전일 수도 있으므로 MVP에서는 둘 사이의 순서를 강제하지 않는다. `Application.status`는 전체 지원의 상위 상태이고 `RecruitmentStage.status`는 개별 단계의 상세 상태다. MVP에서는 두 상태를 자동으로 동기화하지 않으며 사용자가 각각 변경한다.
 
-### 3.7 CoverLetterQuestion
+### 3.9 CoverLetterQuestion
 
 지원 기록에 포함된 자기소개서 문항이다.
 
@@ -175,7 +187,7 @@ erDiagram
 
 규칙: `(applicationId, sequence)`는 유일하다. 문항 삭제 후 남은 순서를 자동 재정렬하지 않으며, 같은 순서는 다른 지원 기록에서 사용할 수 있다.
 
-### 3.8 CoverLetterAnswer
+### 3.10 CoverLetterAnswer
 
 자기소개서 문항의 현재 답변이다.
 
@@ -193,7 +205,7 @@ erDiagram
 
 글자 수는 Java `String.codePointCount(0, content.length())`로 계산하고 API의 `characterCount`로 반환한다. 프론트엔드는 동등한 `Array.from(content).length`를 사용한다. 공백과 줄바꿈도 글자 수에 포함한다.
 
-### 3.9 SubmissionFile
+### 3.11 SubmissionFile
 
 지원 당시 제출한 파일의 메타데이터다. 실제 파일 바이트는 파일 저장소에 두고 데이터베이스에는 메타데이터와 서버 생성 저장 키만 둔다.
 
@@ -216,11 +228,11 @@ erDiagram
 
 ## 4. 열거형
 
-### 3.10 TrashDeletionGroup과 논리 삭제 필드
+### 3.12 TrashDeletionGroup과 논리 삭제 필드
 
-`TrashDeletionGroup`은 기업 aggregate의 삭제·복구·영구 삭제 감사 단위다. `id`, `userId`, `rootType=COMPANY`, `rootId`, `rootName`, `deletedAt`, `purgeAt`, `status`, 하위 자원별 개수, `lastError`, 생성·수정 시각을 저장한다. 상태는 `TRASHED`, `RESTORED`, `PURGE_PENDING`, `PURGED`, `PURGE_FAILED`다.
+`TrashDeletionGroup`은 기업 또는 지원 기록 aggregate의 삭제·복구·영구 삭제 감사 단위다. `id`, `userId`, `rootType=(COMPANY|APPLICATION)`, `rootId`, `rootName`, `deletedAt`, `purgeAt`, `status`, 하위 자원별 개수, `lastError`, 생성·수정 시각을 저장한다. 상태는 `TRASHED`, `RESTORED`, `PURGE_PENDING`, `PURGED`, `PURGE_FAILED`다.
 
-`Company`, `JobPosting`, `Application`, `RecruitmentStage`, `CoverLetterQuestion`, `CoverLetterAnswer`, `SubmissionFile`, `JobPostingAttachment`는 nullable `deletedAt`, `deletionGroupId`, `purgeAt`을 공통으로 가진다. 활성 데이터는 세 값이 모두 `null`이며, 기업을 휴지통으로 이동할 때 같은 UUID와 시각을 한 트랜잭션에서 기록한다. 별도 복사 테이블은 사용하지 않는다.
+`Company`, `JobPosting`, `Application`, `ApplicationDocument`, `ApplicationAsset`, `RecruitmentStage`, `CoverLetterQuestion`, `CoverLetterAnswer`, `SubmissionFile`, `JobPostingAttachment`는 nullable `deletedAt`, `deletionGroupId`, `purgeAt`을 공통으로 가진다. 활성 데이터는 세 값이 모두 `null`이며, 기업 또는 지원 기록을 휴지통으로 이동할 때 같은 UUID와 시각을 한 트랜잭션에서 기록한다. 별도 복사 테이블은 사용하지 않는다.
 
 | 열거형 | 값 |
 |---|---|

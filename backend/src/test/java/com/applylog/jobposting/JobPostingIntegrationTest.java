@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -43,6 +44,7 @@ class JobPostingIntegrationTest {
     @Autowired CompanyRepository companyRepository;
     @Autowired JobPostingRepository jobPostingRepository;
     @Autowired ApplicationRepository applicationRepository;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
     private User other;
@@ -51,6 +53,11 @@ class JobPostingIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        for (String table : List.of("trash_deletion_groups", "application_assets", "application_documents",
+                "cover_letter_answers", "cover_letter_questions", "recruitment_stages", "submission_files",
+                "applications", "job_posting_attachments", "job_postings", "companies", "users")) {
+            jdbc.update("delete from " + table);
+        }
         applicationRepository.deleteAll();
         jobPostingRepository.deleteAll();
         companyRepository.deleteAll();

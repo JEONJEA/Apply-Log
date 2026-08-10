@@ -12,6 +12,9 @@ public record ApplicationDetail(
         UUID id,
         ApplicationJobPostingSummary jobPosting,
         String temporaryTitle,
+        String pageTitle,
+        String companyNameSnapshot,
+        String positionSnapshot,
         Integer applicationYear,
         ApplicationHalf half,
         EmploymentType employmentType,
@@ -25,6 +28,7 @@ public record ApplicationDetail(
         return new ApplicationDetail(
                 application.getId(), application.getJobPosting() == null ? null : ApplicationJobPostingSummary.from(application.getJobPosting()),
                 application.getTemporaryTitle(),
+                application.getPageTitle(), application.getCompanyNameSnapshot(), application.getPositionSnapshot(),
                 application.getApplicationYear(), application.getHalf(), application.getEmploymentType(),
                 application.getAppliedAt(), application.getStatus(), application.getMemo(),
                 application.getCreatedAt(), application.getUpdatedAt()

@@ -64,6 +64,10 @@ public class TrashDeletionGroup {
     private long submissionFileCount;
     @Column(name = "job_posting_attachment_count", nullable = false)
     private long jobPostingAttachmentCount;
+    @Column(name = "application_document_count", nullable = false)
+    private long applicationDocumentCount;
+    @Column(name = "application_asset_count", nullable = false)
+    private long applicationAssetCount;
 
     @Column(name = "last_error", length = 2000)
     private String lastError;
@@ -76,10 +80,20 @@ public class TrashDeletionGroup {
 
     public static TrashDeletionGroup create(UUID id, User user, UUID rootId, String rootName,
                                              Instant deletedAt, Instant purgeAt, TrashCounts counts) {
+        return create(id, user, TrashRootType.COMPANY, rootId, rootName, deletedAt, purgeAt, counts);
+    }
+
+    public static TrashDeletionGroup createApplication(UUID id, User user, UUID rootId, String rootName,
+                                                       Instant deletedAt, Instant purgeAt, TrashCounts counts) {
+        return create(id, user, TrashRootType.APPLICATION, rootId, rootName, deletedAt, purgeAt, counts);
+    }
+
+    private static TrashDeletionGroup create(UUID id, User user, TrashRootType rootType, UUID rootId, String rootName,
+                                              Instant deletedAt, Instant purgeAt, TrashCounts counts) {
         TrashDeletionGroup group = new TrashDeletionGroup();
         group.id = id;
         group.user = user;
-        group.rootType = TrashRootType.COMPANY;
+        group.rootType = rootType;
         group.rootId = rootId;
         group.rootName = rootName;
         group.deletedAt = deletedAt;
@@ -92,6 +106,8 @@ public class TrashDeletionGroup {
         group.coverLetterAnswerCount = counts.coverLetterAnswerCount();
         group.submissionFileCount = counts.submissionFileCount();
         group.jobPostingAttachmentCount = counts.jobPostingAttachmentCount();
+        group.applicationDocumentCount = counts.applicationDocumentCount();
+        group.applicationAssetCount = counts.applicationAssetCount();
         return group;
     }
 
@@ -121,5 +137,7 @@ public class TrashDeletionGroup {
     public long getCoverLetterAnswerCount() { return coverLetterAnswerCount; }
     public long getSubmissionFileCount() { return submissionFileCount; }
     public long getJobPostingAttachmentCount() { return jobPostingAttachmentCount; }
+    public long getApplicationDocumentCount() { return applicationDocumentCount; }
+    public long getApplicationAssetCount() { return applicationAssetCount; }
     public String getLastError() { return lastError; }
 }

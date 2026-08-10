@@ -87,6 +87,11 @@ class FileModuleIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        for (String table : List.of("trash_deletion_groups", "application_assets", "application_documents",
+                "cover_letter_answers", "cover_letter_questions", "recruitment_stages", "submission_files",
+                "applications", "job_posting_attachments", "job_postings", "companies", "users")) {
+            jdbcTemplate.update("delete from " + table);
+        }
         submissionFileRepository.deleteAll();
         attachmentRepository.deleteAll();
         applicationRepository.deleteAll();
@@ -254,15 +259,16 @@ class FileModuleIntegrationTest {
     }
 
     @Test
-    void applicationDeleteCleansSubmissionFiles() throws Exception {
+    void applicationDeleteMovesSubmissionFilesToTrash() throws Exception {
         UUID fileId = uploadSubmission(application.getId(), owner,
                 new MockMultipartFile("file", "resume.pdf", "application/pdf", PDF), "RESUME", null);
         Path storedPath = storageRoot().resolve(submissionFileRepository.findById(fileId).orElseThrow().getStorageKey());
 
         mockMvc.perform(delete("/api/v1/applications/{id}", application.getId()).with(auth(owner)))
                 .andExpect(status().isNoContent());
-        assertThat(Files.exists(storedPath)).isFalse();
-        assertThat(submissionFileRepository.findById(fileId)).isEmpty();
+        assertThat(Files.exists(storedPath)).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from submission_files where id=? and deletion_group_id is not null", Long.class, fileId)).isOne();
     }
 
     private UUID uploadSubmission(UUID applicationId, User user, MockMultipartFile file,

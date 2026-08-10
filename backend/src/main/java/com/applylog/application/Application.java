@@ -55,6 +55,15 @@ public class Application extends TrashableEntity {
     @Column(name = "temporary_title", length = 255)
     private String temporaryTitle;
 
+    @Column(name = "page_title", length = 255)
+    private String pageTitle;
+
+    @Column(name = "company_name_snapshot", length = 200)
+    private String companyNameSnapshot;
+
+    @Column(name = "position_snapshot", length = 200)
+    private String positionSnapshot;
+
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RecruitmentStage> recruitmentStages = new ArrayList<>();
 
@@ -123,6 +132,13 @@ public class Application extends TrashableEntity {
     public void updateAppliedAt(Instant value) { appliedAt = value; }
     public void updateStatus(ApplicationStatus value) { status = value; }
     public void updateMemo(String value) { memo = value; }
+    public void updatePageTitle(String value) { pageTitle = value; }
+    public void updateSnapshots(String companyName, String position) {
+        companyNameSnapshot = companyName;
+        positionSnapshot = position;
+    }
+    public void updateCompanyNameSnapshot(String value) { companyNameSnapshot = value; }
+    public void updatePositionSnapshot(String value) { positionSnapshot = value; }
 
     @PrePersist
     void onCreate() {
@@ -139,7 +155,12 @@ public class Application extends TrashableEntity {
     public UUID getId() { return id; }
     public User getUser() { return user; }
     public JobPosting getJobPosting() { return jobPosting; }
+    public List<RecruitmentStage> getRecruitmentStages() { return recruitmentStages; }
+    public List<CoverLetterQuestion> getCoverLetterQuestions() { return coverLetterQuestions; }
     public String getTemporaryTitle() { return temporaryTitle; }
+    public String getPageTitle() { return pageTitle; }
+    public String getCompanyNameSnapshot() { return companyNameSnapshot; }
+    public String getPositionSnapshot() { return positionSnapshot; }
     public Integer getApplicationYear() { return applicationYear; }
     public ApplicationHalf getHalf() { return half; }
     public EmploymentType getEmploymentType() { return employmentType; }

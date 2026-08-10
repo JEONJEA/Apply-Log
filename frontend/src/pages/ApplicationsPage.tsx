@@ -2,17 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { getApiError } from '../api/errors'
-import { useApplicationsQuery, useUpdateApplicationMutation } from '../features/applications/hooks'
+import { useApplicationsQuery } from '../features/applications/hooks'
 import {
   applicationHalfLabel, applicationHalfOptions, applicationStatusLabel, applicationStatusOptions,
   employmentTypeLabel, employmentTypeOptions,
 } from '../features/applications/labels'
 import type { ApplicationHalf, ApplicationListParams, ApplicationStatus, EmploymentType } from '../features/applications/types'
 
-type GroupBy = 'NONE' | 'YEAR' | 'SEASON' | 'STATUS'
+type GroupBy = 'NONE' | 'YEAR' | 'SEASON' | 'STATUS' | 'COMPANY'
 
 const groupLabels: Record<GroupBy, string> = {
-  NONE: '그룹 없음', YEAR: '연도별', SEASON: '연도·반기별', STATUS: '지원 상태별',
+  NONE: '그룹 없음', YEAR: '연도별', SEASON: '연도·반기별', STATUS: '지원 상태별', COMPANY: '기업별',
 }
 
 const quickFilters: { label: string; statuses?: ApplicationStatus[] }[] = [
@@ -39,13 +39,13 @@ function paramsFromUrl(search: URLSearchParams): ApplicationListParams {
     position: search.get('position')?.trim() || undefined,
     status: parseEnumList(search.getAll('status'), applicationStatusOptions.map((option) => option.value)),
     employmentType: parseEnumList(search.getAll('employmentType'), employmentTypeOptions.map((option) => option.value)),
-    page: parsePage(search.get('page')), size: 20, sort: 'updatedAt,desc',
+    page: parsePage(search.get('page')), size: 100, sort: 'applicationYear,desc',
   }
 }
 
 function groupByFromUrl(search: URLSearchParams): GroupBy {
   const value = search.get('groupBy')
-  return value === 'YEAR' || value === 'SEASON' || value === 'STATUS' ? value : 'NONE'
+  return value === 'NONE' || value === 'SEASON' || value === 'STATUS' || value === 'COMPANY' ? value : 'YEAR'
 }
 
 function toUrl(params: ApplicationListParams, page: number, groupBy: GroupBy) {
@@ -61,17 +61,12 @@ function toUrl(params: ApplicationListParams, page: number, groupBy: GroupBy) {
   return search
 }
 
-function dateTime(value: string | null) { return value ? new Date(value).toLocaleString('ko-KR') : '미등록' }
-function dateRange(start: string | null, end: string | null) {
-  if (!start && !end) return '-'
-  return `${dateTime(start)} ~ ${dateTime(end)}`
-}
-
-function groupName(application: { applicationYear: number | null; half: ApplicationHalf | null; status: ApplicationStatus | null }, groupBy: GroupBy) {
+function groupName(application: { applicationYear: number | null; half: ApplicationHalf | null; status: ApplicationStatus | null; companyName: string | null; companyNameSnapshot?: string | null; pageTitle?: string | null; temporaryTitle: string | null }, groupBy: GroupBy) {
   if (groupBy === 'YEAR') return application.applicationYear ? `${application.applicationYear}년` : '연도 미등록'
   if (groupBy === 'SEASON') return application.applicationYear && application.half
     ? `${application.applicationYear}년 ${applicationHalfLabel[application.half]}` : '시즌 미등록'
   if (groupBy === 'STATUS') return application.status ? applicationStatusLabel[application.status] : '상태 미등록'
+  if (groupBy === 'COMPANY') return application.companyName || application.companyNameSnapshot || application.pageTitle || application.temporaryTitle || '기업 미분류'
   return '전체 지원 기록'
 }
 
@@ -85,11 +80,7 @@ export function ApplicationsPage() {
   const [position, setPosition] = useState(queryParams.position ?? '')
   const [statuses, setStatuses] = useState<ApplicationStatus[]>(queryParams.status ?? [])
   const [employmentTypes, setEmploymentTypes] = useState<EmploymentType[]>(queryParams.employmentType ?? [])
-  const [pendingStatusId, setPendingStatusId] = useState<string | null>(null)
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus | null>>({})
-  const [statusError, setStatusError] = useState<string | null>(null)
   const applications = useApplicationsQuery(queryParams)
-  const update = useUpdateApplicationMutation()
 
   useEffect(() => {
     setYear(queryParams.year ? String(queryParams.year) : '')
@@ -129,22 +120,16 @@ export function ApplicationsPage() {
     return [...map.entries()]
   }, [applications.data?.content, groupBy])
 
-  const changeStatus = async (id: string, current: ApplicationStatus | null, next: ApplicationStatus) => {
-    if (pendingStatusId) return
-    setStatusError(null); setPendingStatusId(id); setStatusOverrides((value) => ({ ...value, [id]: next }))
-    try {
-      await update.mutateAsync({ id, input: { applicationYear: undefined, half: undefined, employmentType: undefined, appliedAt: undefined, status: next, memo: undefined } })
-      await applications.refetch()
-    } catch (error) {
-      setStatusOverrides((value) => ({ ...value, [id]: current }))
-      setStatusError(getApiError(error)?.message ?? '지원 상태 변경에 실패했습니다. 이전 상태로 복구했습니다.')
-    } finally {
-      setPendingStatusId(null)
-    }
-  }
+  const renderRecords = (records: NonNullable<typeof applications.data>['content']) => <div className="application-record-list">{records.map((application) => {
+    const recordTitle = application.pageTitle?.trim() || application.companyName || application.temporaryTitle || '제목 없음'
+    return <article className="application-record" key={application.id}>
+      <Link className="application-record-link" to={`/applications/${application.id}`} aria-label={recordTitle} />
+      <div className="application-record-content"><h3>{recordTitle}</h3></div>
+    </article>
+  })}</div>
 
   return <section className="workspace-page applications-page">
-    <header className="page-heading"><div><h1>지원 현황</h1><p>저장한 지원 기록을 비교하고 빠르게 업데이트하세요.</p></div><Link className="link-button" to="/applications/new">새 지원 기록</Link></header>
+    <header className="page-heading"><div><h1>{groupBy === 'COMPANY' ? '기업별 보기' : '지원 현황'}</h1><p>{groupBy === 'COMPANY' ? '기업별로 저장한 지원 기록을 모아 봅니다.' : '저장한 지원 기록을 비교하고 빠르게 업데이트하세요.'}</p></div><Link className="link-button" to="/applications/new">새 지원 기록</Link></header>
     <section className="panel application-controls" aria-label="지원 목록 검색과 보기 설정">
       <div className="quick-filter-row" aria-label="빠른 필터">{quickFilters.map((filter) => {
         const selected = (filter.statuses ?? []).join(',') === (queryParams.status ?? []).join(',')
@@ -165,25 +150,18 @@ export function ApplicationsPage() {
       </form>
       {activeFilters.length > 0 && <p className="search-condition" aria-live="polite">적용 중: {activeFilters.join(' · ')}</p>}
     </section>
-    {statusError && <p className="form-error" role="alert">{statusError}</p>}
     <section className="panel application-results" aria-live="polite">
       {applications.isPending && <p role="status">지원 기록을 불러오는 중입니다.</p>}
       {!applications.isPending && applications.isFetching && <p role="status" className="muted">조건을 적용하는 중입니다.</p>}
       {applications.isError && <p role="alert">{getApiError(applications.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>}
       {applications.data?.content.length === 0 && (activeFilters.length > 0 ? <div className="empty-state"><p>현재 검색 조건에 해당하는 지원 기록이 없습니다.</p><button type="button" className="secondary" onClick={() => setSearchParams({})}>필터 초기화</button></div> : <div className="empty-state"><p>아직 등록된 지원 기록이 없습니다.</p><Link className="link-button" to="/applications/new">첫 지원 기록 작성하기</Link></div>)}
-      <div className="application-groups">{groups.map(([title, records]) => <section key={title} className="application-group" aria-label={title}><h2>{groupBy === 'NONE' ? '최근 수정한 지원 기록' : title}</h2><div className="application-record-list">{records.map((application) => {
-        const currentStatus = Object.prototype.hasOwnProperty.call(statusOverrides, application.id) ? statusOverrides[application.id] : application.status
-        return <article className="application-record" key={application.id}>
-          <Link className="application-record-link" to={`/applications/${application.id}`} aria-label={application.companyName ?? application.temporaryTitle ?? '임시 지원 기록'} />
-          <div className="application-record-content"><h3>{application.companyName ?? application.temporaryTitle ?? '임시 지원 기록'}</h3><p><span className="status-badge">{currentStatus ? applicationStatusLabel[currentStatus] : '미등록'}</span></p><dl>
-            <div><dt>채용공고</dt><dd>{application.jobPostingTitle ?? '미등록'}</dd></div><div><dt>직무</dt><dd>{application.position ?? '미등록'}</dd></div>
-            <div><dt>지원 시즌</dt><dd>{application.applicationYear ? `${application.applicationYear}년 ${application.half ? applicationHalfLabel[application.half] : ''}` : '미등록'}</dd></div><div><dt>모집 기간</dt><dd>{dateRange(application.recruitmentStartAt, application.recruitmentDeadlineAt)}</dd></div>
-            <div><dt>실제 지원일</dt><dd>{dateTime(application.appliedAt)}</dd></div><div><dt>고용 형태</dt><dd>{application.employmentType ? employmentTypeLabel[application.employmentType] : '미등록'}</dd></div>
-            <div className="next-stage"><dt>다음 전형</dt><dd>{application.nextStage ? `${application.nextStage.name} · ${dateTime(application.nextStage.scheduledAt)}` : '예정된 전형 없음'}</dd></div><div><dt>최근 수정</dt><dd>{dateTime(application.updatedAt)}</dd></div>
-          </dl></div>
-          <div className="record-status-control"><label htmlFor={`status-${application.id}`}>지원 상태</label><select id={`status-${application.id}`} aria-label={`${application.companyName ?? application.temporaryTitle ?? '지원 기록'} 지원 상태 변경`} value={currentStatus ?? ''} disabled={pendingStatusId !== null} onChange={(event) => { if (event.target.value) void changeStatus(application.id, application.status, event.target.value as ApplicationStatus) }}><option value="">미등록</option>{applicationStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>{pendingStatusId === application.id && <span role="status">저장 중</span>}</div>
-        </article>
-      })}</div></section>)}</div>
+      <div className="application-groups">{groups.map(([title, records]) => groupBy === 'YEAR' ? <details key={title} className="application-year-group" open>
+        <summary><strong>{title}</strong><span>{records.length}개 지원 기록</span></summary>
+        <div className="application-half-groups">
+          {applicationHalfOptions.map((option) => <section key={option.value} className="application-group" aria-label={`${title} ${option.label}`}><h2>{option.label}</h2>{renderRecords(records.filter((record) => record.half === option.value))}</section>)}
+          <section className="application-group" aria-label={`${title} 반기 미분류`}><h2>반기 미분류</h2>{renderRecords(records.filter((record) => !record.half))}</section>
+        </div>
+      </details> : <section key={title} className="application-group" aria-label={title}><h2>{groupBy === 'NONE' ? '최근 수정한 지원 기록' : title}</h2>{renderRecords(records)}</section>)}</div>
       {applications.data && applications.data.totalPages > 1 && <div className="pagination"><button type="button" disabled={applications.data.first} onClick={() => navigate(queryParams, queryParams.page - 1)}>이전</button><span>{applications.data.page + 1} / {applications.data.totalPages}</span><button type="button" disabled={applications.data.last} onClick={() => navigate(queryParams, queryParams.page + 1)}>다음</button></div>}
     </section>
   </section>
