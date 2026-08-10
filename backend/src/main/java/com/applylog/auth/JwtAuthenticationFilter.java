@@ -22,13 +22,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
+    private final IdleSessionStore idleSessionStore;
+    private final RefreshTokenStore refreshTokenStore;
+    private final AuthSessionProperties sessionProperties;
 
     public JwtAuthenticationFilter(
             JwtTokenProvider jwtTokenProvider,
-            RestAuthenticationEntryPoint authenticationEntryPoint
+            RestAuthenticationEntryPoint authenticationEntryPoint,
+            IdleSessionStore idleSessionStore,
+            RefreshTokenStore refreshTokenStore,
+            AuthSessionProperties sessionProperties
     ) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.authenticationEntryPoint = authenticationEntryPoint;
+        this.idleSessionStore = idleSessionStore;
+        this.refreshTokenStore = refreshTokenStore;
+        this.sessionProperties = sessionProperties;
     }
 
     @Override
@@ -58,6 +67,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + principal.role().name()))
             );
+            if (!idleSessionStore.touch(principal.userId(), sessionProperties.idleTimeout())) {
+                refreshTokenStore.delete(principal.userId());
+                SecurityContextHolder.clearContext();
+                authenticationEntryPoint.commenceSessionExpired(request, response);
+                return;
+            }
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
         } catch (InvalidTokenException exception) {

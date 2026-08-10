@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, OAuthProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, OAuthProperties.class, AuthSessionProperties.class})
 public class AuthConfig {
 
     @Bean

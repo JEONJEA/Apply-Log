@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.applylog.auth.InvalidTokenException;
+import com.applylog.auth.SessionExpiredException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
@@ -94,6 +95,20 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.UNAUTHORIZED,
                 "INVALID_TOKEN",
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(SessionExpiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleSessionExpired(
+            SessionExpiredException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.UNAUTHORIZED,
+                "SESSION_EXPIRED",
                 exception.getMessage(),
                 request.getRequestURI(),
                 List.of()

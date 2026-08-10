@@ -3,6 +3,7 @@ import type { InternalAxiosRequestConfig } from 'axios'
 
 import { env } from '../app/config/env'
 import { notifySessionExpired, tokenStorage } from '../features/auth/tokenStorage'
+import type { ApiErrorResponse } from './types'
 import type { TokenResponse } from '../features/auth/types'
 
 export const apiClient = axios.create({
@@ -37,9 +38,9 @@ function refreshAccessToken(refreshToken: string) {
   return refreshPromise
 }
 
-function expireSession() {
+function expireSession(reason: 'idle_timeout' | 'session_expired' = 'session_expired') {
   tokenStorage.clear()
-  notifySessionExpired()
+  notifySessionExpired(reason)
 }
 
 apiClient.interceptors.request.use((config) => {
@@ -52,6 +53,12 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
     if (!axios.isAxiosError(error) || error.response?.status !== 401 || !error.config) {
+      return Promise.reject(error)
+    }
+
+    const errorCode = (error.response?.data as ApiErrorResponse | undefined)?.code
+    if (errorCode === 'SESSION_EXPIRED') {
+      expireSession('idle_timeout')
       return Promise.reject(error)
     }
 

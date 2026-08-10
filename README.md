@@ -126,6 +126,8 @@ npm run dev
 
 Vite 개발 서버는 `VITE_API_BASE_URL`을 Axios Base URL로, `VITE_OAUTH_BASE_URL`을 OAuth 진입 서버로 사용합니다. `/api` 요청은 `VITE_API_PROXY_TARGET`으로 프록시합니다.
 
+ApplyLog 보호 세션은 기본 30분 동안 활동이 없으면 만료됩니다. 백엔드는 `AUTH_IDLE_TIMEOUT`(초 단위)을, 프론트엔드는 같은 값을 `VITE_AUTH_IDLE_TIMEOUT_SECONDS`에 설정합니다. 프론트엔드는 활동 경고와 화면 이동을 제공하고, 최종 만료와 Refresh Token 폐기는 백엔드 Redis가 담당합니다.
+
 홈 화면에는 다음이 표시됩니다.
 
 - ApplyLog

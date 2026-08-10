@@ -40,4 +40,9 @@ public class AuthController {
         authService.logout(principal.userId(), request);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/activity")
+    public ResponseEntity<Void> activity() {
+        return ResponseEntity.noContent().build();
+    }
 }

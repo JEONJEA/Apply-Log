@@ -13,6 +13,7 @@ const apiMocks = vi.hoisted(() => ({
   beginOAuthLogin: vi.fn(),
   exchangeOAuthCode: vi.fn(),
   logout: vi.fn(),
+  recordActivity: vi.fn(),
   getCurrentUser: vi.fn(),
   getDashboard: vi.fn(),
 }))
@@ -101,6 +102,11 @@ it('각 공급자의 백엔드 OAuth 진입점을 시작하고 중복 클릭을 
 it('OAuth 실패 query에는 내부 원인 없이 일반 메시지를 표시한다', () => {
   renderRoutes('/login?error=oauth_failed')
   expect(screen.getByRole('alert')).toHaveTextContent('소셜 로그인에 실패했습니다. 다시 시도해 주세요.')
+})
+
+it('유휴 세션 만료 query에는 자동 로그아웃 안내를 표시한다', () => {
+  renderRoutes('/login?reason=idle_timeout')
+  expect(screen.getByRole('alert')).toHaveTextContent('30분 동안 활동이 없어 로그아웃되었습니다.')
 })
 
 it('이미 로그인된 사용자는 대시보드로 이동한다', async () => {

@@ -184,6 +184,47 @@ a {
   line-height: 1.5;
 }
 
+.idle-session-warning {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 45%);
+}
+
+.idle-session-warning-card {
+  width: min(100%, 26rem);
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 1rem 3rem rgb(15 23 42 / 20%);
+  text-align: center;
+}
+
+.idle-session-warning-card h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 1.2rem;
+}
+
+.idle-session-warning-card p {
+  margin: 0.75rem 0 1.25rem;
+  color: #5b6474;
+}
+
+.idle-session-warning-card button {
+  min-height: 2.5rem;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: #1d4ed8;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .oauth-callback-card p {
   color: #646b7d;
   line-height: 1.6;

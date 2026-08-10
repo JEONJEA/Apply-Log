@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useCurrentUserQuery, useLogoutMutation } from '../../features/auth/hooks'
+import { IdleSessionManager } from '../../features/auth/IdleSessionManager'
 
 export function ProtectedLayout() {
   const location = useLocation()
@@ -28,6 +29,7 @@ export function ProtectedLayout() {
 
   return (
     <div className="protected-layout">
+      <IdleSessionManager />
       <header className="app-header">
         <div className="app-header-inner">
           <Link className="app-logo" to="/dashboard" aria-label="ApplyLog 홈">ApplyLog</Link>

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,12 +71,16 @@ class AuthIntegrationTest {
     @Autowired
     private InMemoryOAuthAuthorizationCodeStore authorizationCodeStore;
 
+    @Autowired
+    private InMemoryIdleSessionStore idleSessionStore;
+
     @BeforeEach
     void setUp() {
         socialAccountRepository.deleteAll();
         userRepository.deleteAll();
         refreshTokenStore.clear();
         authorizationCodeStore.clear();
+        idleSessionStore.clear();
     }
 
     @AfterEach
@@ -84,6 +89,7 @@ class AuthIntegrationTest {
         userRepository.deleteAll();
         refreshTokenStore.clear();
         authorizationCodeStore.clear();
+        idleSessionStore.clear();
     }
 
     @Test
@@ -224,6 +230,45 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void idleSessionExpiryRejectsProtectedRequestsAndRefreshes() throws Exception {
+        User user = socialLoginService.login(profile(
+                SocialProvider.GOOGLE, "google-sub", "user@example.com", "사용자", null
+        ));
+        JsonNode tokens = exchange(authorizationCodeService.issue(user.getId()), status().isOk());
+        String refreshToken = tokens.get("refreshToken").asText();
+
+        idleSessionStore.expire(user.getId());
+
+        assertThat(refresh(refreshToken, status().isUnauthorized())
+                .path("code").asText()).isEqualTo("SESSION_EXPIRED");
+        assertThat(refreshTokenStore.contains(user.getId())).isFalse();
+
+        JsonNode protectedTokens = exchange(authorizationCodeService.issue(user.getId()), status().isOk());
+        String accessToken = protectedTokens.get("accessToken").asText();
+        idleSessionStore.expire(user.getId());
+
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("SESSION_EXPIRED"));
+
+        assertThat(refreshTokenStore.contains(user.getId())).isFalse();
+    }
+
+    @Test
+    void activityEndpointRefreshesIdleSession() throws Exception {
+        User user = socialLoginService.login(profile(
+                SocialProvider.NAVER, "naver-id", null, null, null
+        ));
+        JsonNode tokens = exchange(authorizationCodeService.issue(user.getId()), status().isOk());
+        String accessToken = tokens.get("accessToken").asText();
+
+        mockMvc.perform(post("/api/v1/auth/activity")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
     void passwordSignupAndLoginEndpointsAreRemoved() throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -293,6 +338,12 @@ class AuthIntegrationTest {
         InMemoryOAuthAuthorizationCodeStore inMemoryOAuthAuthorizationCodeStore() {
             return new InMemoryOAuthAuthorizationCodeStore();
         }
+
+        @Bean
+        @Primary
+        InMemoryIdleSessionStore inMemoryIdleSessionStore() {
+            return new InMemoryIdleSessionStore();
+        }
     }
 
     static class InMemoryRefreshTokenStore implements RefreshTokenStore {
@@ -321,6 +372,10 @@ class AuthIntegrationTest {
         void clear() {
             hashes.clear();
         }
+
+        boolean contains(UUID userId) {
+            return hashes.containsKey(userId);
+        }
     }
 
     static class InMemoryOAuthAuthorizationCodeStore implements OAuthAuthorizationCodeStore {
@@ -343,6 +398,40 @@ class AuthIntegrationTest {
 
         void clear() {
             codes.clear();
+        }
+    }
+
+    static class InMemoryIdleSessionStore implements IdleSessionStore {
+
+        private final Map<UUID, Instant> expirations = new ConcurrentHashMap<>();
+
+        @Override
+        public void create(UUID userId, Duration ttl) {
+            expirations.put(userId, Instant.now().plus(ttl));
+        }
+
+        @Override
+        public boolean touch(UUID userId, Duration ttl) {
+            Instant expiration = expirations.get(userId);
+            if (expiration == null || !expiration.isAfter(Instant.now())) {
+                expirations.remove(userId);
+                return false;
+            }
+            expirations.put(userId, Instant.now().plus(ttl));
+            return true;
+        }
+
+        @Override
+        public void delete(UUID userId) {
+            expirations.remove(userId);
+        }
+
+        void expire(UUID userId) {
+            expirations.put(userId, Instant.EPOCH);
+        }
+
+        void clear() {
+            expirations.clear();
         }
     }
 }

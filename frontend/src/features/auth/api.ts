@@ -18,6 +18,10 @@ export async function logout(refreshToken: string) {
   await apiClient.post('/auth/logout', { refreshToken })
 }
 
+export async function recordActivity() {
+  await apiClient.post('/auth/activity')
+}
+
 export async function getCurrentUser() {
   const { data } = await apiClient.get<CurrentUser>('/users/me')
   return data

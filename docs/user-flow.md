@@ -25,6 +25,19 @@
 
 Google은 검증된 `sub`, Naver는 `response.id`가 없으면 실패한다. 이메일·이름·이미지 누락은 로그인을 막지 않고 표시 이름과 기본 아바타를 사용한다. 같은 이메일의 Google·Naver 계정은 병합하지 않는다. 취소, state 불일치, 공급자 오류와 내부 처리 실패는 `/login?error=oauth_failed`로 이동해 일반 메시지만 표시한다.
 
+### 1.2 유휴 세션 만료
+
+```text
+보호 화면 진입
+→ 브라우저 활동 감지 및 마지막 활동 시각 기록
+→ 인증된 API 또는 /auth/activity로 Redis 유휴 TTL 갱신
+→ 활동이 29분 없으면 만료 경고
+→ 30분 동안 활동이 없으면 ApplyLog 토큰·Redis 리프레시 토큰 정리
+→ /login?reason=idle_timeout
+```
+
+유휴 만료는 Google·Naver 공급자 세션에는 영향을 주지 않는다. 사용자가 다시 로그인하면 공급자 세션이 남아 있는 경우 동의 화면 없이 인증될 수 있다.
+
 ## 2. 지원 등록 흐름
 
 ```text

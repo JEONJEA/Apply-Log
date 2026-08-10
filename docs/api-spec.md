@@ -101,6 +101,7 @@ Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표�
 | `POST /auth/oauth/exchange` | X | 없음 | 없음 | `OAuthExchangeRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/refresh` | X | 없음 | 없음 | `RefreshRequest` | `200 TokenResponse` | 400, 401 |
 | `POST /auth/logout` | O | 없음 | 없음 | `RefreshRequest` | `204` | 401 |
+| `POST /auth/activity` | O | 없음 | 없음 | 없음 | `204` | 401 |
 | `GET /users/me` | O | 없음 | 없음 | 없음 | `200 UserResponse` | 401 |
 
 OAuth 진입점과 공급자 callback은 `/api/v1` 바깥의 Spring Security 엔드포인트다. Google은 OIDC `openid profile email`, Naver는 `name email profile_image`를 요청한다. 공급자 callback 성공 시 고정된 프론트엔드 URL로 다음처럼 이동하며 JWT나 공급자 토큰을 URL에 넣지 않는다.
@@ -135,6 +136,8 @@ http://localhost:5173/oauth/callback?code=<short-lived-one-time-code>
 
 재발급은 사용자별 현재 리프레시 토큰만 허용하는 회전 방식이다. Redis 키에는 사용자 UUID만 포함하고 값에는 토큰 원문 대신 SHA-256 해시를 저장한다. 회전은 기존 해시 비교와 새 해시 저장을 원자적으로 처리하므로 이미 사용된 이전 토큰은 `401 INVALID_TOKEN`으로 거부한다. 로그아웃은 인증 사용자의 Redis 리프레시 토큰을 삭제하며 이후 재발급을 거부한다.
 
+로그인·OAuth code 교환 성공 시 Redis에 `auth:idle:{userId}` 유휴 세션 키를 기본 30분 TTL로 생성한다. 보호 API의 인증 필터와 `POST /auth/activity`는 키가 존재하는 경우 TTL을 다시 30분으로 연장한다. 키가 만료된 사용자의 보호 API는 `401 SESSION_EXPIRED`를 반환하고 현재 리프레시 토큰도 폐기한다. `AUTH_IDLE_TIMEOUT`으로 기본 유휴 시간을 변경할 수 있으며 프론트엔드의 `VITE_AUTH_IDLE_TIMEOUT_SECONDS`와 같은 값으로 설정한다.
+
 현재 사용자 응답:
 
 ```json
@@ -150,7 +153,7 @@ http://localhost:5173/oauth/callback?code=<short-lived-one-time-code>
 
 `email`, `profileImageUrl`은 `null`일 수 있다. `name`은 공급자 값이 없으면 `Google 사용자` 또는 `네이버 사용자`다. 공급자 이메일이 같아도 다른 `User`이며 식별은 `provider + providerUserId`로 한다.
 
-MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프레시 토큰을 현재 탭의 `sessionStorage`에 임시 보관한다. 이는 XSS에 의해 토큰이 노출될 수 있는 한계가 있으며, 추후 HttpOnly Secure Cookie 방식으로 변경한다. 기존 `POST /auth/signup`, `POST /auth/login`은 매핑이 제거되어 `404 RESOURCE_NOT_FOUND`다. 누락·만료·변조 액세스 토큰과 유효하지 않은 리프레시 토큰은 `401`이며, 인증 필터는 `UNAUTHORIZED`, 토큰 API는 `INVALID_TOKEN`을 사용한다.
+MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프레시 토큰을 현재 탭의 `sessionStorage`에 임시 보관한다. 이는 XSS에 의해 토큰이 노출될 수 있는 한계가 있으며, 추후 HttpOnly Secure Cookie 방식으로 변경한다. 기존 `POST /auth/signup`, `POST /auth/login`은 매핑이 제거되어 `404 RESOURCE_NOT_FOUND`다. 누락·만료·변조 액세스 토큰과 유효하지 않은 리프레시 토큰은 `401`이며, 인증 필터는 `UNAUTHORIZED`, 토큰 API는 `INVALID_TOKEN`, 유휴 세션 만료는 `SESSION_EXPIRED`를 사용한다.
 
 ## 5. 기업 API
 

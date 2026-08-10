@@ -12,6 +12,7 @@ export function LoginPage() {
   const [pendingProvider, setPendingProvider] = useState<OAuthProvider | null>(null)
   const hasSession = tokenStorage.hasSession()
   const currentUser = useCurrentUserQuery(hasSession)
+  const idleTimeout = searchParams.get('reason') === 'idle_timeout'
 
   if (hasSession && currentUser.isSuccess) {
     return <Navigate to="/dashboard" replace />
@@ -29,8 +30,12 @@ export function LoginPage() {
         <p className="social-login-eyebrow">ApplyLog</p>
         <h1 id="login-title">지원 기록을 한곳에서 관리하세요.</h1>
         <p className="social-login-description">소셜 계정으로 안전하게 시작하고 모든 지원 과정을 놓치지 마세요.</p>
-        {searchParams.get('error') && (
-          <p className="form-error" role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>
+        {(idleTimeout || searchParams.get('error')) && (
+          <p className="form-error" role="alert">
+            {idleTimeout
+              ? '30분 동안 활동이 없어 로그아웃되었습니다.'
+              : '소셜 로그인에 실패했습니다. 다시 시도해 주세요.'}
+          </p>
         )}
         <div className="social-login-actions">
           <button

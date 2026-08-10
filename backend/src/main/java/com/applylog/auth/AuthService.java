@@ -22,6 +22,8 @@ public class AuthService {
     private final OAuthAuthorizationCodeService authorizationCodeService;
     private final SocialAccountRepository socialAccountRepository;
     private final TokenHash tokenHash;
+    private final IdleSessionStore idleSessionStore;
+    private final AuthSessionProperties sessionProperties;
 
     public AuthService(
             UserRepository userRepository,
@@ -29,7 +31,9 @@ public class AuthService {
             RefreshTokenStore refreshTokenStore,
             OAuthAuthorizationCodeService authorizationCodeService,
             SocialAccountRepository socialAccountRepository,
-            TokenHash tokenHash
+            TokenHash tokenHash,
+            IdleSessionStore idleSessionStore,
+            AuthSessionProperties sessionProperties
     ) {
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
@@ -37,6 +41,8 @@ public class AuthService {
         this.authorizationCodeService = authorizationCodeService;
         this.socialAccountRepository = socialAccountRepository;
         this.tokenHash = tokenHash;
+        this.idleSessionStore = idleSessionStore;
+        this.sessionProperties = sessionProperties;
     }
 
     @Transactional(readOnly = true)
@@ -53,6 +59,7 @@ public class AuthService {
                 tokenHash.hash(tokens.refreshToken()),
                 jwtTokenProvider.refreshTokenExpiration()
         );
+        idleSessionStore.create(user.getId(), sessionProperties.idleTimeout());
         return tokens;
     }
 
@@ -71,6 +78,10 @@ public class AuthService {
         if (!rotated) {
             throw new InvalidTokenException();
         }
+        if (!idleSessionStore.touch(userId, sessionProperties.idleTimeout())) {
+            refreshTokenStore.delete(userId);
+            throw new SessionExpiredException();
+        }
         return tokens;
     }
 
@@ -80,6 +91,7 @@ public class AuthService {
             throw new InvalidTokenException();
         }
         refreshTokenStore.delete(authenticatedUserId);
+        idleSessionStore.delete(authenticatedUserId);
     }
 
     @Transactional(readOnly = true)

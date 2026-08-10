@@ -104,3 +104,22 @@ it('재발급 실패 시 토큰을 정리하고 세션 만료를 알린다', asy
   expect(expired).toHaveBeenCalledOnce()
   unsubscribe()
 })
+
+it('서버가 유휴 세션 만료를 알리면 재발급 없이 즉시 세션을 종료한다', async () => {
+  tokenStorage.setTokens(oldTokens)
+  const expired = vi.fn()
+  const unsubscribe = subscribeToSessionExpiration(expired)
+  let refreshCalls = 0
+  apiMock.onGet('/users/me').reply(401, { code: 'SESSION_EXPIRED' })
+  refreshMock.onPost('/auth/refresh').reply(() => {
+    refreshCalls += 1
+    return [200, newTokens]
+  })
+
+  await expect(apiClient.get('/users/me')).rejects.toBeDefined()
+
+  expect(refreshCalls).toBe(0)
+  expect(tokenStorage.hasSession()).toBe(false)
+  expect(expired).toHaveBeenCalledWith('idle_timeout')
+  unsubscribe()
+})
