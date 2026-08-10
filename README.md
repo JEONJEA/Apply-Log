@@ -141,6 +141,7 @@ $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
 Set-Location backend
 .\gradlew.bat test
 .\gradlew.bat bootRun
+.\gradlew.bat bootRun --args='--spring.profiles.active=local,oauth'
 ```
 
 테스트 프로필은 외부 MySQL과 공급자 HTTP 호출 없이 H2 및 메모리 저장 대역을 사용합니다. 인증 테스트는 Google/Naver 응답 fixture, 자동 가입·재로그인, 일회용 code 소비·만료, 토큰 회전과 로그아웃을 검증합니다. 2026-07-31 로컬 환경에서 실제 Google·Naver 최초 로그인·자동 가입·ApplyLog 로그아웃·공급자 세션 재로그인과 기존 계정 재사용을 수동 검증했고, 검증용 3초 액세스 토큰으로 만료 후 자동 재발급·새로고침 인증 복구·Redis 회전·로그아웃 폐기도 확인한 뒤 정상 30분 설정으로 복구했습니다. 운영 HTTPS callback, 공급자 자체 로그아웃과 선택 프로필 거부 등은 별도 운영 준비 검증 대상입니다.
