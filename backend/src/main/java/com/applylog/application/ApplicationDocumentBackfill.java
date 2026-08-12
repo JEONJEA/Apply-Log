@@ -49,7 +49,7 @@ public class ApplicationDocumentBackfill implements ApplicationRunner {
                                        JobPostingAttachmentRepository attachmentRepository,
                                        FileStorage storage,
                                        ObjectMapper objectMapper,
-                                       @Value("${app.application-document.backfill-on-startup:true}") boolean enabled) {
+                                       @Value("${app.application-document.backfill-on-startup:false}") boolean enabled) {
         this.applicationRepository = applicationRepository;
         this.documentRepository = documentRepository;
         this.assetRepository = assetRepository;

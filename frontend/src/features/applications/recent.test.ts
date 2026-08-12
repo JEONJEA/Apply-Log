@@ -58,3 +58,19 @@ it('접근 불가능한 기록을 제거하고 이전 공용 키의 메타데이
   expect(localStorage.getItem('applylog:recent-applications:user-b')).not.toContain('forbidden')
   expect(JSON.stringify(visits)).not.toContain('다른 계정 기업')
 })
+
+it('문서형 지원 기록은 페이지 제목과 직무 스냅샷으로 최근 본 목록을 구성한다', async () => {
+  const documentApplication = {
+    ...detail('document-application', '사용하지 않는 기업'),
+    jobPosting: null,
+    pageTitle: '문서형 지원 기록',
+    companyNameSnapshot: 'ApplyLog',
+    positionSnapshot: 'Frontend Engineer',
+  }
+  rememberApplicationVisit('user-a', documentApplication)
+  api.getApplication.mockResolvedValue(documentApplication)
+
+  await expect(getRecentApplicationVisits('user-a')).resolves.toEqual([
+    expect.objectContaining({ title: '문서형 지원 기록', subtitle: 'Frontend Engineer' }),
+  ])
+})

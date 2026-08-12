@@ -1,6 +1,7 @@
 import { useEffect, type ClipboardEvent, type DragEvent, type FormEvent, useState } from 'react'
-import { previewApplicationAsset } from '../api'
+import { downloadApplicationAsset, previewApplicationAsset } from '../api'
 import type { DocumentBlock } from '../types'
+import { saveBlobResponse } from '../../../utils/files'
 
 interface Props {
   sectionLabel: string
@@ -48,6 +49,33 @@ function PreviewImage({ applicationId, block }: { applicationId?: string; block:
   if (loadError) return <p className="document-asset-missing" role="alert">이미지를 불러오지 못했습니다. 다시 저장해 주세요.</p>
   if (!url) return <p className="document-asset-missing">이미지를 불러오는 중입니다.</p>
   return <img className="document-inline-image" src={url} alt={block.assetName ?? ''} onError={() => setLoadError(true)} />
+}
+
+function AssetFileBlock({ applicationId, block }: { applicationId?: string; block: DocumentBlock }) {
+  const [downloading, setDownloading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const download = async () => {
+    if (!applicationId || !block.assetId) return
+    setDownloading(true)
+    setError(null)
+    try {
+      const response = await downloadApplicationAsset(applicationId, block.assetId)
+      saveBlobResponse(response, block.assetName ?? '첨부파일')
+    } catch {
+      setError('파일을 다운로드하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return <div className="document-file-block">
+    <p>첨부 파일: {block.assetName ?? '파일'}</p>
+    {applicationId && block.assetId
+      ? <button type="button" className="secondary" disabled={downloading} onClick={() => void download()}>{downloading ? '다운로드 중…' : '다운로드'}</button>
+      : <p className="field-help">저장 후 다운로드할 수 있습니다.</p>}
+    {error && <p className="field-error" role="alert">{error}</p>}
+  </div>
 }
 
 export function DocumentSectionEditor({ sectionLabel, blocks, applicationId, onChange, onUpload, onDraftTextChange }: Props) {
@@ -109,7 +137,7 @@ export function DocumentSectionEditor({ sectionLabel, blocks, applicationId, onC
       if (block.type === 'image') {
         return <div className="document-block document-image-block" key={block.id}><PreviewImage applicationId={applicationId} block={block} />{remove}</div>
       }
-      return <div className="document-block" key={block.id}><p className="document-file-block">첨부 파일: {block.assetName ?? '파일'}</p>{remove}</div>
+      return <div className="document-block" key={block.id}><AssetFileBlock applicationId={applicationId} block={block} />{remove}</div>
     })}
     <div className="document-block"><p className="document-caret" contentEditable suppressContentEditableWarning
       aria-label={`${sectionLabel} 내용`} onInput={(event) => onDraftTextChange?.(event.currentTarget.textContent ?? '')} onBlur={commitDraftText} /></div>

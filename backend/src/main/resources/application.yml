@@ -42,6 +42,8 @@ app:
   file-storage:
     root: ${FILE_STORAGE_ROOT:./data/files}
     max-file-size: 20MB
+  application-document:
+    backfill-on-startup: ${APP_APPLICATION_DOCUMENT_BACKFILL_ON_STARTUP:false}
   trash:
     retention-days: ${TRASH_RETENTION_DAYS:30}
     purge-cron: "${TRASH_PURGE_CRON:0 0 3 * * *}"

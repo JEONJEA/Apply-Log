@@ -12,7 +12,7 @@
 - 요청 DTO와 응답 DTO, 목록 항목과 상세 응답을 분리한다.
 - 프론트엔드는 백엔드 Entity 전체를 알 필요가 없다. API는 화면에 필요한 필드만 노출한다.
 - `storageKey`, `providerUserId`, 공급자 토큰, 내부 연관관계와 서버 전용 필드는 응답하지 않는다.
-- 개별 자원 삭제는 기존 물리 삭제를 유지한다. 기업 삭제는 확인형 휴지통 API를 사용하며 30일 뒤 자동 영구 삭제한다.
+- 개별 자원 삭제는 기존 물리 삭제를 유지한다. 기업과 지원 기록 aggregate 삭제는 휴지통 API를 사용하며 30일 뒤 자동 영구 삭제한다.
 - 사용자가 소유하지 않은 자원은 정보 노출 방지를 위해 존재하지 않는 자원과 동일하게 `404 Not Found`로 처리한다.
 
 ## 2. 공통 형식
@@ -351,9 +351,9 @@ MVP 웹 클라이언트는 액세스 토큰을 메모리에 보관하고 리프�
 | `GET /applications/{applicationId}/assets/{assetId}/preview` | O | 두 UUID | 없음 | 없음 | `200 binary` | 400, 401, 404, 500 |
 | `DELETE /applications/{applicationId}/assets/{assetId}` | O | 두 UUID | 없음 | 없음 | `204` | 401, 404, 500 |
 
-문서 응답은 `schemaVersion`, `content`, `revision`을 반환한다. `content`는 다음 7개 배열을 항상 포함하는 JSON 객체다: `COMPANY_NAME`, `COMPANY_INFO`, `APPLICATION_PERIOD`, `RECRUITMENT_STAGE`, `COVER_LETTER`, `JOB_POSTING`, `SUBMISSION`. 블록은 문서 편집기에서 검증한 JSON으로 저장하며 현재 `paragraph`, `link`, `image`, `file`, `cover_question`을 사용한다. 이미지·파일 블록은 `assetId`만 참조하고 저장 키는 노출하지 않는다.
+문서 응답은 `schemaVersion`, `content`, `revision`을 반환한다. `content`는 다음 7개 배열을 항상 포함하는 JSON 객체다: `COMPANY_NAME`, `COMPANY_INFO`, `APPLICATION_PERIOD`, `RECRUITMENT_STAGE`, `COVER_LETTER`, `JOB_POSTING`, `SUBMISSION`. 블록은 문서 편집기에서 검증한 JSON으로 저장하며 현재 `paragraph`, `link`, `image`, `file`, `cover_question`을 사용한다. `cover_question`은 `question`(최대 5,000 Unicode 코드 포인트), 선택 `characterLimit`(1~20,000), `answerBlocks`, `answerStatus`(`DRAFT|SUBMITTED`), 선택 `submittedAt`을 가진다. 답변 텍스트 합계는 20,000 Unicode 코드 포인트 이하다. 이미지·파일 블록은 `assetId`만 참조하고 저장 키는 노출하지 않는다.
 
-문서 수정 요청의 `content.schemaVersion`은 현재 `1`이어야 하며 모든 섹션 배열을 보내야 한다. 최초 문서는 `revision: 0`으로 생성되고 이후 저장은 현재 revision과 일치해야 한다. 다른 revision이면 `409 RESOURCE_CONFLICT`다. URL의 지원 기록 소유권은 문서와 Asset 조회·변경·다운로드·미리보기 모두에서 확인하며, 다른 사용자의 자원이나 부모가 다른 Asset은 `404`로 처리한다.
+문서 수정 요청의 `content.schemaVersion`은 현재 `1`이어야 하며 모든 섹션 배열을 보내야 한다. 최초 문서는 `revision: 0`으로 생성되고 이후 저장은 현재 revision과 일치해야 한다. 다른 revision이면 `409 RESOURCE_CONFLICT`다. 클라이언트는 새 Asset을 업로드해 얻은 ID를 문서에 참조하고, 문서 저장이 성공한 뒤에만 제거된 Asset을 삭제한다. URL의 지원 기록 소유권은 문서와 Asset 조회·변경·다운로드·미리보기 모두에서 확인하며, 다른 사용자의 자원이나 부모가 다른 Asset은 `404`로 처리한다.
 
 Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일은 20MB 이하이며 PDF, DOC, DOCX, HWP, HWPX, PPT, PPTX, XLS, XLSX, TXT, PNG, JPG, JPEG, WEBP를 허용한다. 응답에는 `id`, `purpose`, `originalFileName`, `contentType`, `fileSize`, `description`, `createdAt`, `updatedAt`만 포함하고 `storageKey`는 반환하지 않는다. 다운로드는 `attachment`, 미리보기는 `inline` Content-Disposition을 사용한다.
 

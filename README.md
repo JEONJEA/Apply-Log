@@ -64,7 +64,9 @@ notepad .env
 
 Google/Naver 실제 Client ID와 Secret은 저장소에 포함하지 않습니다. 발급과 callback 등록, 환경변수, 수동 검증은 [OAuth 설정 가이드](docs/oauth-setup.md)를 따릅니다.
 
-기업 휴지통은 `TRASH_RETENTION_DAYS`(기본 30)와 `TRASH_PURGE_CRON`(기본 UTC 매일 03:00)으로 설정합니다. 운영 프로필은 `ddl-auto=validate`이므로 배포 전에 [V20260728__company_trash.sql](backend/schema/mysql/V20260728__company_trash.sql)과 [V20260731__social_oauth.sql](backend/schema/mysql/V20260731__social_oauth.sql)을 순서대로 한 번씩 적용해야 합니다. OAuth 마이그레이션은 현재 테스트 데이터만 존재한다는 전제에서 기존 사용자와 소유 데이터를 초기화하고 비밀번호 컬럼을 제거합니다. 애플리케이션을 중지하고 SQL을 적용한 뒤 기존 테스트 파일이 있던 `FILE_STORAGE_ROOT`도 별도로 비워야 하며, 적용 이력에 기록한 마이그레이션을 반복 실행하지 않습니다.
+기업·지원 기록 휴지통은 `TRASH_RETENTION_DAYS`(기본 30)와 `TRASH_PURGE_CRON`(기본 UTC 매일 03:00)으로 설정합니다. 운영 프로필은 `ddl-auto=validate`이므로 배포 전에 [V20260728__company_trash.sql](backend/schema/mysql/V20260728__company_trash.sql), [V20260731__social_oauth.sql](backend/schema/mysql/V20260731__social_oauth.sql), [V20260810__application_documents.sql](backend/schema/mysql/V20260810__application_documents.sql), [V20260811__application_trash_counts.sql](backend/schema/mysql/V20260811__application_trash_counts.sql)을 순서대로 한 번씩 적용해야 합니다. OAuth 마이그레이션은 현재 테스트 데이터만 존재한다는 전제에서 기존 사용자와 소유 데이터를 초기화하고 비밀번호 컬럼을 제거합니다. 애플리케이션을 중지하고 SQL을 적용한 뒤 기존 테스트 파일이 있던 `FILE_STORAGE_ROOT`도 별도로 비워야 하며, 적용 이력에 기록한 마이그레이션을 반복 실행하지 않습니다.
+
+기존 지원 데이터를 문서형 페이지로 이관해야 하는 경우에는 데이터·파일 백업과 대상 점검을 마친 뒤에만 `APP_APPLICATION_DOCUMENT_BACKFILL_ON_STARTUP=true`으로 한 번 기동합니다. 이관은 기본 비활성이며, 성공 확인 후 설정을 즉시 `false`로 되돌립니다.
 
 ## MySQL과 Redis 실행
 

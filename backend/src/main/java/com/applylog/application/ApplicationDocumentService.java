@@ -88,11 +88,56 @@ public class ApplicationDocumentService {
                 throw invalid("content.sections." + section.name(), "섹션 내용은 배열이어야 합니다.");
             }
         }
+        validateCoverLetterBlocks(sections.path(ApplicationDocumentSection.COVER_LETTER.name()));
         try {
             return new DocumentContent(version.intValue(), objectMapper.writeValueAsString(content));
         } catch (JsonProcessingException exception) {
             throw invalid("content", "문서 내용을 저장할 수 없습니다.");
         }
+    }
+
+    private void validateCoverLetterBlocks(JsonNode blocks) {
+        for (JsonNode block : blocks) {
+            if (!"cover_question".equals(block.path("type").asText())) continue;
+            String question = block.path("question").asText("");
+            if (question.codePointCount(0, question.length()) > 5_000) {
+                throw invalid("content.sections.COVER_LETTER", "자기소개서 문항은 최대 5,000자까지 작성할 수 있습니다.");
+            }
+            JsonNode characterLimit = block.get("characterLimit");
+            if (characterLimit != null && (!characterLimit.isIntegralNumber()
+                    || characterLimit.intValue() < 1 || characterLimit.intValue() > 20_000)) {
+                throw invalid("content.sections.COVER_LETTER", "자기소개서 글자 수 제한은 1자 이상 20,000자 이하여야 합니다.");
+            }
+            JsonNode answerBlocks = block.get("answerBlocks");
+            if (answerBlocks != null && !answerBlocks.isArray()) {
+                throw invalid("content.sections.COVER_LETTER", "자기소개서 답변은 블록 배열이어야 합니다.");
+            }
+            if (answerTextLength(answerBlocks) > 20_000) {
+                throw invalid("content.sections.COVER_LETTER", "자기소개서 답변은 최대 20,000자까지 작성할 수 있습니다.");
+            }
+            JsonNode answerStatus = block.get("answerStatus");
+            if (answerStatus != null && (!answerStatus.isTextual()
+                    || !("DRAFT".equals(answerStatus.asText()) || "SUBMITTED".equals(answerStatus.asText())))) {
+                throw invalid("content.sections.COVER_LETTER", "자기소개서 답변 상태가 올바르지 않습니다.");
+            }
+            if ("DRAFT".equals(block.path("answerStatus").asText()) && !block.path("submittedAt").isMissingNode()
+                    && !block.path("submittedAt").isNull()) {
+                throw invalid("content.sections.COVER_LETTER", "임시 저장 답변에는 제출 시각을 지정할 수 없습니다.");
+            }
+        }
+    }
+
+    private int answerTextLength(JsonNode blocks) {
+        if (blocks == null || !blocks.isArray()) return 0;
+        int length = 0;
+        for (JsonNode block : blocks) {
+            if (block.path("text").isTextual()) {
+                String text = block.path("text").asText();
+                length += text.codePointCount(0, text.length());
+            }
+            length += answerTextLength(block.path("answerBlocks"));
+        }
+        return length;
     }
 
     private JsonNode emptyContent() {

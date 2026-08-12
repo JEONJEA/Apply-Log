@@ -12,6 +12,7 @@ import { RecruitmentStageForm, toRecruitmentStageFormDate } from './RecruitmentS
 
 interface Props {
   applicationId: string
+  embedded?: boolean
 }
 
 function displayDate(value: string | null) {
@@ -29,7 +30,7 @@ function toInitialValues(stage: RecruitmentStage) {
   }
 }
 
-export function RecruitmentStagesSection({ applicationId }: Props) {
+export function RecruitmentStagesSection({ applicationId, embedded = false }: Props) {
   const stages = useRecruitmentStagesQuery(applicationId)
   const create = useCreateRecruitmentStageMutation()
   const update = useUpdateRecruitmentStageMutation()
@@ -52,10 +53,10 @@ export function RecruitmentStagesSection({ applicationId }: Props) {
     }
   }
 
-  return <section className="panel recruitment-stages" aria-labelledby="recruitment-stages-title">
+  const content = <>
     <div className="section-heading-row">
       <div>
-        <h2 id="recruitment-stages-title">전형 절차</h2>
+        {!embedded && <h2 id="recruitment-stages-title">전형 절차</h2>}
         <p className="field-help">전체 지원 상태와 각 전형 단계 상태는 별도로 관리되며 자동 변경되지 않습니다.</p>
       </div>
       {!adding && <button type="button" onClick={() => {
@@ -117,5 +118,8 @@ export function RecruitmentStagesSection({ applicationId }: Props) {
       </li>)}
     </ol>}
     {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
-  </section>
+  </>
+
+  if (embedded) return <div className="recruitment-stages document-recruitment-stages">{content}</div>
+  return <section className="panel recruitment-stages" aria-labelledby="recruitment-stages-title">{content}</section>
 }

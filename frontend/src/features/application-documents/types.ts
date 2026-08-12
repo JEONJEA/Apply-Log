@@ -13,6 +13,8 @@ export interface DocumentBlock {
   question?: string
   answerBlocks?: DocumentBlock[]
   characterLimit?: number
+  answerStatus?: 'DRAFT' | 'SUBMITTED'
+  submittedAt?: string
   collapsed?: boolean
 }
 

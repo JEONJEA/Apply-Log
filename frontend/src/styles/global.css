@@ -27,56 +27,11 @@ a {
   padding: 0.45rem 0.7rem;
 }
 
-.application-workspace {
-  width: min(100%, 76rem);
-}
-
-.workspace-accordion > summary {
-  cursor: pointer;
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.workspace-accordion > summary[aria-disabled="true"] {
-  cursor: not-allowed;
-}
-
-.workspace-accordion-content {
-  margin-top: 1rem;
-}
-
-.workspace-accordion-content > .panel {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-}
-
-.mode-switch,
-.workspace-complete-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-bottom: 1rem;
-}
-
-.selection-summary,
 .workspace-feedback {
   padding: 0.8rem;
   border-radius: 0.5rem;
   background: #eff6ff;
   overflow-wrap: anywhere;
-}
-
-.application-detail-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.application-detail-header h1 {
-  margin-top: 0;
 }
 
 .social-login-page,
@@ -861,8 +816,7 @@ a {
 }
 
 .section-heading-row,
-.stage-card-heading,
-.cover-letter-card-heading {
+.stage-card-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -882,89 +836,9 @@ a {
   list-style: none;
 }
 
-.cover-letter-list {
-  display: grid;
-  gap: 1rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cover-letter-card {
-  min-width: 0;
-  padding: 1rem;
-  border: 1px solid #dbe3ee;
-  border-radius: 0.625rem;
-  background: #f8fafc;
-  overflow-wrap: anywhere;
-}
-
-.cover-letter-card-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.cover-letter-card-heading h3,
-.cover-letter-answer h4 {
-  margin-top: 0;
-}
-
-.cover-letter-question-content,
-.cover-letter-answer-content {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.cover-letter-answer {
-  min-width: 0;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid #dbe3ee;
-}
-
-.answer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  color: #475569;
-  font-size: 0.875rem;
-}
-
-.character-counter {
-  margin: -0.5rem 0 0;
-  color: #475569;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.character-counter.over-limit {
-  color: #b91c1c;
-  font-weight: 700;
-}
-
-.empty-answer {
-  color: #64748b;
-}
-
 .success-message {
   color: #166534;
   font-weight: 600;
-}
-
-.file-upload-form {
-  margin: 1rem 0 1.5rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid #dbe3ee;
-}
-
-.selected-file {
-  margin: -0.35rem 0 0;
-  overflow-wrap: anywhere;
-  color: #334155;
-  font-size: 0.875rem;
 }
 
 .file-list {

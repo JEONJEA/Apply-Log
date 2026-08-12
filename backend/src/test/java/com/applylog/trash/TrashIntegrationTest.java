@@ -181,7 +181,7 @@ class TrashIntegrationTest {
         mockMvc.perform(get("/api/v1/trash/companies/{id}", groupId).with(auth(other))).andExpect(status().isNotFound());
 
         mockMvc.perform(post("/api/v1/trash/companies/{id}/restore", groupId).with(auth(owner)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.message").value("기업과 관련 데이터가 복구되었습니다."));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.message").value("삭제한 항목과 관련 데이터가 복구되었습니다."));
         mockMvc.perform(get("/api/v1/companies/{id}", fixture.company().getId()).with(auth(owner))).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/applications/{applicationId}/files/{fileId}/download",
                 fixture.application().getId(), fixture.submissionId()).with(auth(owner))).andExpect(status().isOk());

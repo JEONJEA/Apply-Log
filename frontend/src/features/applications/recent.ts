@@ -41,8 +41,8 @@ export async function getRecentApplicationVisits(userId: string): Promise<Recent
       const application = await getApplication(visit.id)
       return {
         id: application.id,
-        title: application.jobPosting?.companyName ?? application.temporaryTitle ?? '임시 지원 기록',
-        subtitle: application.jobPosting?.title ?? null,
+        title: application.pageTitle ?? application.jobPosting?.companyName ?? application.companyNameSnapshot ?? application.temporaryTitle ?? '제목 없음',
+        subtitle: application.jobPosting?.title ?? application.positionSnapshot ?? null,
         viewedAt: visit.viewedAt,
       }
     } catch {

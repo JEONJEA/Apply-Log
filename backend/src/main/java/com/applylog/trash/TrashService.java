@@ -156,7 +156,7 @@ public class TrashService {
         });
         for (String table : TABLES) restoreTable(table, groupId);
         group.markRestored();
-        return new CompanyRestoreResponse(groupId, group.getRootId(), group.getRootName(), "기업과 관련 데이터가 복구되었습니다.");
+        return new CompanyRestoreResponse(groupId, group.getRootId(), group.getRootName(), "삭제한 항목과 관련 데이터가 복구되었습니다.");
     }
 
     private TrashDeletionGroup findOwnedGroup(UUID userId, UUID groupId) {

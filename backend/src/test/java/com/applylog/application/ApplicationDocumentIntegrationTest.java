@@ -137,6 +137,21 @@ class ApplicationDocumentIntegrationTest {
     }
 
     @Test
+    void validatesCoverLetterDocumentBlocks() throws Exception {
+        ObjectNode content = documentContent();
+        ObjectNode question = content.with("sections").withArray("COVER_LETTER").addObject()
+                .put("type", "cover_question").put("question", "문항").put("answerStatus", "DRAFT");
+        question.putArray("answerBlocks").addObject().put("type", "paragraph").put("text", "😀".repeat(20_001));
+
+        mockMvc.perform(put("/api/v1/applications/{id}/document", application.getId()).with(auth(owner))
+                .contentType(MediaType.APPLICATION_JSON).content(bodyWithRevision(content, 0)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("content.sections.COVER_LETTER"))
+                .andExpect(jsonPath("$.fieldErrors[0].reason")
+                        .value("자기소개서 답변은 최대 20,000자까지 작성할 수 있습니다."));
+    }
+
+    @Test
     void storesAssetsWithOwnershipAndMovesThemToTrashWhenApplicationIsDeleted() throws Exception {
         byte[] text = "붙여넣은 메모".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var result = mockMvc.perform(multipart("/api/v1/applications/{id}/assets", application.getId())

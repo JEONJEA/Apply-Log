@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   trashApi.listTrashCompanies.mockResolvedValue([item])
   trashApi.restoreTrashCompany.mockResolvedValue({ deletionGroupId: item.deletionGroupId, companyId: item.companyId,
-    companyName: item.companyName, message: '기업과 관련 데이터가 복구되었습니다.' })
+    companyName: item.companyName, message: '삭제한 항목과 관련 데이터가 복구되었습니다.' })
 })
 
 it('휴지통 목록과 복구 기한 임박 경고를 색상 외 문구로 표시한다', async () => {
@@ -41,7 +41,7 @@ it('전체 복구를 확인하고 성공 후 휴지통을 갱신한다', async (
   expect(dialog).toHaveFocus()
   fireEvent.click(screen.getByRole('button', { name: '전체 복구' }))
   await waitFor(() => expect(trashApi.restoreTrashCompany.mock.calls[0][0]).toBe(item.deletionGroupId))
-  expect(await screen.findByText('기업과 관련 데이터가 복구되었습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('삭제한 항목과 관련 데이터가 복구되었습니다.')).toBeInTheDocument()
 })
 
 it('빈 상태와 복구 실패를 표시한다', async () => {
