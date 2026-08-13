@@ -1,0 +1,268 @@
+/* Authentication surfaces keep provider brand colors while sharing the workspace tone. */
+.social-login-button img {
+  position: absolute;
+  left: 14px;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.social-login-page .naver-login-button img {
+  width: 26px;
+  height: 26px;
+}
+
+.social-login-button:focus-visible,
+.oauth-callback-card button:focus-visible {
+  outline: 3px solid var(--workspace-primary);
+  outline-offset: 3px;
+}
+
+.social-login-page .social-login-button:disabled {
+  cursor: wait;
+}
+
+.idle-session-warning {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 45%);
+}
+
+.idle-session-warning-card button {
+  min-height: 2.5rem;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--workspace-primary-strong);
+  color: var(--workspace-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.callback-spinner {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 24px;
+  border: 4px solid var(--workspace-border);
+  border-top-color: var(--workspace-primary);
+  border-radius: 50%;
+  animation: callback-spin 0.8s linear infinite;
+}
+
+@keyframes callback-spin {
+  to { transform: rotate(360deg); }
+}
+
+.social-login-page,
+.oauth-callback-page {
+  background:
+    radial-gradient(circle at 12% 8%, rgb(123 156 255 / 16%), transparent 30%),
+    radial-gradient(circle at 88% 92%, rgb(94 209 161 / 8%), transparent 28%),
+    var(--workspace-bg);
+}
+
+.social-login-card,
+.oauth-callback-card {
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface);
+  box-shadow: var(--workspace-shadow);
+}
+
+.social-login-card h1,
+.oauth-callback-card h1 {
+  color: var(--workspace-text);
+}
+
+.social-login-description,
+.oauth-callback-card p {
+  color: var(--workspace-muted);
+}
+
+.social-login-terms {
+  color: var(--workspace-subtle);
+}
+
+.social-login-button {
+  border-radius: 0.65rem;
+  box-shadow: none;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.social-login-page .google-login-button {
+  border: 1px solid #c9ccd1;
+  background: #fff;
+  color: #1f1f1f;
+}
+
+.social-login-page .google-login-button:hover {
+  border-color: #aeb3ba;
+  background: #f4f5f6;
+  color: #1f1f1f;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 10%);
+  transform: translateY(-1px);
+}
+
+.social-login-page .naver-login-button {
+  border: 1px solid #03a94d;
+  background: #03a94d;
+  color: #fff;
+}
+
+.social-login-page .naver-login-button:hover {
+  border-color: #039344;
+  background: #039344;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgb(3 169 77 / 18%);
+  transform: translateY(-1px);
+}
+
+.social-login-page .social-login-button:focus-visible {
+  outline: 3px solid var(--workspace-primary);
+  outline-offset: 3px;
+}
+
+.social-login-page .social-login-button:disabled {
+  filter: saturate(0.75);
+  opacity: 0.68;
+}
+
+.oauth-callback-card button {
+  border-color: transparent;
+  background: var(--workspace-primary-strong);
+  color: #f8faff;
+}
+
+/* Login page: a light, editorial landing layout instead of a floating round card. */
+.social-login-page {
+  display: block;
+  min-height: 100vh;
+  padding: 0;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+}
+
+.login-site-header {
+  display: flex;
+  width: 100%;
+  min-height: 6.2rem;
+  align-items: center;
+  padding: 0 clamp(1.25rem, 5vw, 4.75rem);
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.login-site-brand {
+  color: var(--workspace-text);
+  font-size: 1.55rem;
+  font-weight: 850;
+  letter-spacing: -0.06em;
+  text-decoration: none;
+}
+
+.social-login-card {
+  width: min(100%, 67rem);
+  margin: clamp(5rem, 17vh, 11rem) auto 0;
+  padding: 0 0 4rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+
+.social-login-card h1 {
+  max-width: 100%;
+  margin: 0 auto;
+  color: var(--workspace-text);
+  font-size: clamp(1.8rem, 4.15vw, 3.6rem);
+  font-weight: 850;
+  letter-spacing: -0.085em;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.social-login-description {
+  max-width: 42rem;
+  margin: 1.65rem auto 0;
+  color: var(--workspace-muted);
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  line-height: 1.65;
+}
+
+.social-login-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 2.6rem;
+}
+
+.social-login-button {
+  width: min(100%, 15rem);
+  min-height: 3.55rem;
+  border-radius: 0.75rem;
+  font-size: 0.98rem;
+  font-weight: 750;
+}
+
+.social-login-page .naver-login-button {
+  border-color: #03a94d;
+  background: #03a94d;
+  color: #fff;
+}
+
+.social-login-page .naver-login-button:hover {
+  border-color: #039344;
+  background: #039344;
+  color: #fff;
+}
+
+.social-login-page .google-login-button {
+  border-color: #d6dbe3;
+  background: #fff;
+  color: #5d6878;
+}
+
+.social-login-page .google-login-button:hover {
+  border-color: #b6bfcc;
+  background: #f8fafc;
+  color: #273244;
+}
+
+.social-login-terms {
+  margin-top: 1.5rem;
+  color: #a4afbd;
+}
+
+@media (max-width: 700px) {
+  .login-site-header {
+    min-height: 5.2rem;
+  }
+
+  .login-site-brand {
+    font-size: 1.35rem;
+  }
+
+  .social-login-card {
+    margin-top: 5.5rem;
+  }
+
+  .social-login-card h1 {
+    white-space: normal;
+    font-size: clamp(2.2rem, 10vw, 3.35rem);
+  }
+
+  .social-login-actions {
+    align-items: stretch;
+    flex-direction: column;
+    margin-inline: auto;
+    max-width: 22rem;
+  }
+
+  .social-login-button {
+    width: 100%;
+  }
+}

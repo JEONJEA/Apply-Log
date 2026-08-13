@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { usePersistentDisclosure } from '../../../components/usePersistentDisclosure'
 import { DocumentSectionEditor } from './DocumentSectionEditor'
 import type { DocumentBlock } from '../types'
 
@@ -18,22 +18,10 @@ function newQuestion(): DocumentBlock {
 }
 
 export function CoverLetterAccordion({ blocks, applicationId, onChange, onUpload }: Props) {
-  const [openIds, setOpenIds] = useState<Set<string>>(
-    () => new Set(blocks.filter((block) => block.collapsed !== true).map((block) => block.id)),
-  )
+  const disclosure = usePersistentDisclosure(`cover-letter:${applicationId ?? 'draft'}`)
 
   const updateQuestion = (id: string, patch: Partial<DocumentBlock>) => {
     onChange(blocks.map((block) => block.id === id ? { ...block, ...patch } : block))
-  }
-
-  const toggle = (id: string, open: boolean) => {
-    setOpenIds((current) => {
-      const next = new Set(current)
-      if (open) next.add(id)
-      else next.delete(id)
-      return next
-    })
-    onChange(blocks.map((block) => block.id === id ? { ...block, collapsed: !open } : block))
   }
 
   const changeAnswerStatus = (block: DocumentBlock, status: 'DRAFT' | 'SUBMITTED') => {
@@ -50,13 +38,18 @@ export function CoverLetterAccordion({ blocks, applicationId, onChange, onUpload
     {blocks.length === 0 && <div className="cover-letter-empty-help"><strong>자기소개서 문항을 추가해 주세요.</strong><span>문항은 접었다 펼치면서 답변을 정리할 수 있습니다.</span></div>}
     {blocks.map((block, index) => {
       const answerBlocks = block.answerBlocks ?? []
-      const open = openIds.has(block.id)
+      const open = disclosure.isOpen(block.id, block.collapsed !== true)
       const question = block.question?.trim() || `문항 ${index + 1}`
       const count = answerLength(answerBlocks)
       const answerStatus = block.answerStatus ?? 'DRAFT'
       const overRecommendation = block.characterLimit !== undefined && count > block.characterLimit
       const overSystemLimit = count > 20_000
-      return <details className="cover-letter-accordion" key={block.id} open={open} onToggle={(event) => toggle(block.id, event.currentTarget.open)}>
+      return <details className="cover-letter-accordion" key={block.id} open={open}
+        onToggle={(event) => {
+          const nextOpen = event.currentTarget.open
+          disclosure.setOpen(block.id, nextOpen)
+          onChange(blocks.map((currentBlock) => currentBlock.id === block.id ? { ...currentBlock, collapsed: !nextOpen } : currentBlock))
+        }}>
         <summary>
           <span className="cover-letter-summary-title"><span className="cover-letter-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span><span>{question}</span></span>
           <small>{answerStatus === 'SUBMITTED' ? '제출 완료 · ' : '임시 저장 · '}{count}자{block.characterLimit ? ` / ${block.characterLimit}자` : ''}</small>
@@ -91,7 +84,7 @@ export function CoverLetterAccordion({ blocks, applicationId, onChange, onUpload
     <button type="button" className="secondary cover-letter-add" onClick={() => {
       const question = newQuestion()
       onChange([...blocks, question])
-      setOpenIds((current) => new Set(current).add(question.id))
+      disclosure.setOpen(question.id, true)
     }}>＋ 자기소개서 문항 추가</button>
   </div>
 }

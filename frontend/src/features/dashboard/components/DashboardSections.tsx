@@ -1,19 +1,18 @@
 import { Link } from 'react-router-dom'
 
+import { usePersistentDisclosure } from '../../../components/usePersistentDisclosure'
 import {
   applicationHalfLabel,
   applicationStatusLabel,
   applicationStatusOptions,
   employmentTypeLabel,
 } from '../../applications/labels'
-import { stageStatusLabel } from '../../recruitment-stages/labels'
 import type { RecentApplicationVisit } from '../../applications/recent'
 import type {
   ApplicationStatusCount,
   DashboardSummary as DashboardSummaryValue,
   RecentApplication,
   UpcomingDeadline,
-  UpcomingStage,
 } from '../types'
 
 const dateTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -69,7 +68,6 @@ export function DashboardSummary({ summary }: { summary: DashboardSummaryValue }
     { label: '지원 예정', value: summary.plannedApplications, to: '/applications?status=PLANNED&page=0' },
     { label: '진행 중', value: summary.activeApplications, to: '/applications?status=APPLIED&status=IN_PROGRESS&page=0' },
     { label: '최종 합격', value: summary.passedApplications, to: '/applications?status=PASSED&page=0' },
-    { label: '탈락', value: summary.failedApplications, to: '/applications?status=FAILED&page=0' },
   ]
   return (
     <section aria-labelledby="dashboard-summary-heading">
@@ -136,28 +134,6 @@ export function UpcomingDeadlines({ deadlines }: { deadlines: UpcomingDeadline[]
   )
 }
 
-export function UpcomingStages({ stages }: { stages: UpcomingStage[] }) {
-  return (
-    <section className="panel dashboard-section" aria-labelledby="upcoming-stage-heading">
-      <h2 id="upcoming-stage-heading">예정된 전형 일정</h2>
-      {stages.length === 0 ? <p className="empty-state">예정된 전형 일정이 없습니다.</p> : (
-        <ul className="dashboard-list">
-          {stages.map((stage) => (
-            <li key={stage.stageId}>
-              <div className="dashboard-list-heading">
-                <div><strong>{stage.companyName}</strong><Link to={`/applications/${stage.applicationId}`}>{stage.jobPostingTitle}</Link></div>
-                <span className="status-badge">{stageStatusLabel[stage.stageStatus]}</span>
-              </div>
-              <p>{stage.stageName} · {stage.position}</p>
-              <p className="muted">예정 {formatDateTime(stage.scheduledAt)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
 export function RecentApplications({ applications, title = '최근 수정한 지원 기록' }: { applications: RecentApplication[]; title?: string }) {
   return (
     <section className="panel dashboard-section dashboard-recent" aria-labelledby="recent-application-heading">
@@ -186,17 +162,49 @@ export function RecentApplications({ applications, title = '최근 수정한 지
   )
 }
 
+function groupRecentViewedApplications(applications: RecentApplicationVisit[]) {
+  const groups = new Map<string, { companyName: string; applications: RecentApplicationVisit[] }>()
+  applications.forEach((application) => {
+    const companyName = application.companyName.trim().replace(/\s+/g, ' ') || '기업 미입력'
+    const key = companyName.toLocaleLowerCase('ko-KR')
+    const group = groups.get(key)
+    if (group) {
+      group.applications.push(application)
+    } else {
+      groups.set(key, { companyName, applications: [application] })
+    }
+  })
+  return [...groups.values()]
+}
+
+function recentViewedApplicationLabel(application: RecentApplicationVisit) {
+  const subtitle = application.subtitle?.trim()
+  if (subtitle) return subtitle
+  const title = application.title.trim()
+  return title && title !== application.companyName.trim() ? title : '지원 상세 보기'
+}
+
 export function RecentViewedApplications({ applications }: { applications: RecentApplicationVisit[] }) {
+  const disclosure = usePersistentDisclosure('dashboard:recent-viewed-companies')
   if (applications.length === 0) return null
+  const groups = groupRecentViewedApplications(applications)
   return (
     <section className="panel dashboard-section" aria-labelledby="recent-viewed-heading">
       <h2 id="recent-viewed-heading">최근 본 기록</h2>
-      <ul className="dashboard-list">
-        {applications.map((application) => <li key={application.id}>
-          <strong>{application.title}</strong>
-          <Link to={`/applications/${application.id}`}>{application.subtitle ?? '지원 상세 보기'}</Link>
-        </li>)}
-      </ul>
+      <div className="recent-viewed-groups">
+        {groups.map((group) => <details className="recent-viewed-group" key={group.companyName}
+          open={disclosure.isOpen(group.companyName)} onToggle={(event) => disclosure.setOpen(group.companyName, event.currentTarget.open)}>
+          <summary>
+            <strong>{group.companyName}</strong>
+            <span>{group.applications.length}개</span>
+          </summary>
+          <ul className="recent-viewed-list">
+            {group.applications.map((application) => <li key={application.id}>
+              <Link to={`/applications/${application.id}`}>{recentViewedApplicationLabel(application)}</Link>
+            </li>)}
+          </ul>
+        </details>)}
+      </div>
     </section>
   )
 }

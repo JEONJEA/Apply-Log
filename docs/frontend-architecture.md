@@ -39,7 +39,7 @@ frontend/src/
 애플리케이션 조립과 전역 기반 설정만 담당한다.
 
 - `router/`: React Router 라우트 정의, 보호 라우트, 오류 경계와 레이아웃 연결
-- `layout/`: 인증된 화면이 공유하는 내비게이션과 콘텐츠 레이아웃
+- `layout/`: 인증된 화면이 공유하는 상단 내비게이션과 콘텐츠 레이아웃
 - `providers/`: QueryClient, 인증 컨텍스트처럼 앱 최상위 Provider 조합
 - `config/`: API Base URL 등 검증된 환경 변수와 런타임 설정
 
@@ -119,7 +119,7 @@ features/applications/
 |---|---|---:|---|
 | `/login` | LoginPage | X | Google·Naver 소셜 로그인 |
 | `/oauth/callback` | OAuthCallbackPage | X | 일회용 OAuth code 교환 |
-| `/dashboard` | DashboardPage | O | 지원 요약, 상태 현황, 마감 공고, 예정 전형과 최근 지원 |
+| `/dashboard` | DashboardPage | O | 지원 요약, 상태 현황, 마감 공고와 최근 지원 |
 | `/applications` | ApplicationsPage | O | 지원 목록, URL 복합 필터와 페이지네이션 |
 | `/applications/new` | ApplicationCreatePage | O | 기업·공고 선택/생성, 채용공고 원본과 후속 자원을 한 페이지에서 관리하는 통합 등록 |
 | `/applications/:applicationId` | ApplicationDetailPage | O | 채용공고 원본·지원 기본 정보·전형·자기소개서·제출 파일, 연결 자원, 수정·삭제 |
@@ -138,11 +138,11 @@ features/applications/
 
 알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. OAuth callback 성공 후 `/dashboard`로 이동한다.
 
-인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업은 `/companies`, 지원 현황은 `/applications`로 이동한다. 기업·채용공고 하위 경로는 기업 메뉴, 지원 등록·상세 하위 경로는 지원 현황 메뉴를 현재 메뉴로 표시한다.
+인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업별 보기는 `/applications?groupBy=COMPANY`, 지원 현황은 `/applications`, 휴지통은 `/trash`로 이동한다. 기업 관리·채용공고 하위 경로는 공통 메뉴에 노출하지 않고 직접 접근 흐름에서 사용한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 
-지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 `applylog:recent-applications:{userId}` localStorage 키에 ID와 조회 시각만 저장한다. 대시보드는 각 ID를 상세 API로 재조회해 소유권이 확인된 응답의 표시 정보만 렌더링하고 실패 항목과 이전 공용 키를 제거한다.
+지원 목록의 `groupBy`는 URL의 보조 UI 상태이며 현재 페이지 조회 결과를 프론트엔드에서 묶는다. 기업별 보기와 연도·반기 기본 보기의 반기 내부에서는 기업 그룹을 전용 접이식 박스 컨테이너로 렌더링하고 내부에 해당 기업의 compact 지원 행을 배치한다. 목록 상태 변경은 기존 Application PATCH mutation을 사용하고 목록·대시보드 Query를 무효화한다. 상세 진입은 최대 5개의 최근 본 기록을 `applylog:recent-applications:{userId}` localStorage 키에 ID와 조회 시각만 저장한다. 대시보드는 각 ID를 상세 API로 재조회해 소유권이 확인된 응답의 표시 정보만 렌더링하고 실패 항목과 이전 공용 키를 제거한다. 홈의 최근 본 기록은 응답에서 확인한 기업명으로 그룹화하고 기업명별 접이식 목록으로 직무 링크를 표시한다. 모든 접이식 UI는 `usePersistentDisclosure`와 `applylog:ui:disclosure:*` sessionStorage 키를 사용해 페이지 이동 후 상태를 복원한다.
 
 `features/trash`는 휴지통 API 타입·Query Key·목록/복구 Mutation을 소유하고 `TrashPage`가 이를 렌더링한다. 기업 삭제 성공 시 기업·공고·지원·대시보드·휴지통 Query를 무효화하고 기업 상세 캐시를 제거한 뒤 최근 본 ID를 상세 API로 재검증해 삭제된 지원을 localStorage에서 제거한다. 복구 성공 시 최근 본 기록은 되살리지 않고 동일 서버 Query만 갱신한다. `CompanyTrashDialog`는 모달 열린 동안 영향도를 조회하며 요청 중 닫기와 중복 제출을 막는다.
 

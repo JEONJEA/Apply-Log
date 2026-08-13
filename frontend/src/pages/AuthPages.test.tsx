@@ -163,6 +163,24 @@ it('보호 페이지에 사용자 fallback과 공통 내비게이션을 표시�
   expect(screen.queryByText('user@example.com')).not.toBeInTheDocument()
 })
 
+it('기업 관리 메뉴는 숨기고 기업별 보기 메뉴의 현재 경로만 활성화한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+
+  const companyPage = renderRoutes('/companies')
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(screen.queryByRole('link', { name: /기업 관리/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /기업별 보기/ })).not.toHaveAttribute('aria-current', 'page')
+  companyPage.unmount()
+
+  const companyView = renderRoutes('/applications?groupBy=COMPANY')
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(document.querySelectorAll('a[aria-current="page"]')).toHaveLength(1)
+  expect(screen.getByRole('link', { name: /기업별 보기/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('link', { name: /기업 관리/ })).not.toBeInTheDocument()
+  companyView.unmount()
+})
+
 it('미인증 접근과 로그아웃을 로그인 화면으로 돌려보낸다', async () => {
   const unauthenticated = renderRoutes('/dashboard')
   expect(await screen.findByText('지원 기록을 한곳에서 관리하세요.')).toBeInTheDocument()

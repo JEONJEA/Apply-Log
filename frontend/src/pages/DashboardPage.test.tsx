@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-it('한 번의 대시보드 Query로 요약, 상태, 일정과 최근 지원을 표시한다', async () => {
+it('한 번의 대시보드 Query로 요약, 마감 공고와 최근 지원을 표시한다', async () => {
   mockedGetDashboard.mockResolvedValue(dashboard)
   renderDashboard()
 
@@ -85,16 +85,16 @@ it('한 번의 대시보드 Query로 요약, 상태, 일정과 최근 지원을 
   expect(screen.getByRole('link', { name: /지원 예정 3/ })).toHaveAttribute('href', '/applications?status=PLANNED&page=0')
   expect(screen.getByRole('link', { name: /진행 중 5/ })).toHaveAttribute('href', '/applications?status=APPLIED&status=IN_PROGRESS&page=0')
   expect(screen.getByRole('link', { name: /최종 합격 2/ })).toHaveAttribute('href', '/applications?status=PASSED&page=0')
-  expect(screen.getByRole('link', { name: /탈락 4/ })).toHaveAttribute('href', '/applications?status=FAILED&page=0')
+  expect(screen.queryByRole('link', { name: /탈락 4/ })).not.toBeInTheDocument()
 
   for (const label of ['지원 예정', '지원 완료', '전형 진행 중', '최종 합격', '탈락', '지원 포기']) {
     expect(screen.getAllByText(label).length).toBeGreaterThan(0)
   }
-  expect(screen.getAllByText('Apply Corp')).toHaveLength(3)
+  expect(document.querySelectorAll('.dashboard-status-list li')).toHaveLength(6)
+  expect(screen.getAllByText('Apply Corp')).toHaveLength(2)
   expect(screen.getByText('지원 기록 있음')).toBeInTheDocument()
   expect(screen.getByText('지원 기록 없음')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '플랫폼 개발자 채용' })).toHaveAttribute('href', '/job-postings/posting-2')
-  expect(screen.getByText(/1차 면접/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/applications')
   expect(screen.getByText('2026년 하반기')).toBeInTheDocument()
 })
@@ -117,7 +117,7 @@ it('모든 목록의 빈 상태와 빠른 작업 링크를 표시한다', async 
   renderDashboard()
 
   expect(await screen.findByText('마감이 예정된 채용공고가 없습니다.')).toBeInTheDocument()
-  expect(screen.getByText('예정된 전형 일정이 없습니다.')).toBeInTheDocument()
+  expect(screen.queryByText('예정된 전형 일정이 없습니다.')).not.toBeInTheDocument()
   expect(screen.getByText('진행 중인 지원 기록이 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '새 지원 기록' })).toHaveAttribute('href', '/applications/new')
   expect(screen.queryByRole('link', { name: '기업 관리' })).not.toBeInTheDocument()

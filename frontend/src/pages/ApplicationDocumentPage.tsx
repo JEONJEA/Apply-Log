@@ -41,6 +41,15 @@ type PendingUpload = {
   asset?: ApplicationAsset
 }
 
+type SavePhase = 'application' | 'assets' | 'document' | 'cleanup'
+
+const savePhaseLabels: { key: SavePhase; label: string }[] = [
+  { key: 'application', label: '지원 정보' },
+  { key: 'assets', label: '첨부 파일' },
+  { key: 'document', label: '문서 내용' },
+  { key: 'cleanup', label: '정리' },
+]
+
 const initialMetadata = (): PageMetadata => ({ title: DEFAULT_PAGE_TITLE, year: String(currentYear), half: currentHalf, jobPostingId: '', position: '', employmentType: '', status: '', appliedAt: '' })
 
 function toDateTimeLocal(value: string | null | undefined) {
@@ -142,6 +151,7 @@ export function ApplicationDocumentPage() {
   const [content, setContent] = useState<ApplicationDocumentContent>(() => emptyDocumentContent())
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [savePhase, setSavePhase] = useState<SavePhase | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [createdApplicationId, setCreatedApplicationId] = useState('')
@@ -258,6 +268,7 @@ export function ApplicationDocumentPage() {
     }
     setSaving(true)
     try {
+      setSavePhase('application')
       let applicationId = existingId || createdApplicationId
       let createdNow = false
       if (!applicationId) {
@@ -293,12 +304,15 @@ export function ApplicationDocumentPage() {
           status: metadata.status || null,
         } })
       }
+      setSavePhase('assets')
       const savedContent = await uploadPendingAssets(applicationId, draftContent)
+      setSavePhase('document')
       const savedDocument = await updateDocument.mutateAsync({ applicationId, content: savedContent, revision: createdNow ? 0 : revision })
       setContent(savedContent)
       setRevision(savedDocument.revision)
       pendingUploads.current.clear()
       pendingDrafts.current.clear()
+      setSavePhase('cleanup')
       const failedDeletes = await deleteRemovedAssets(applicationId)
       if (failedDeletes.length > 0) {
         setError('문서 변경은 저장했지만 삭제한 파일 일부를 정리하지 못했습니다. 저장을 다시 시도해 주세요.')
@@ -311,6 +325,7 @@ export function ApplicationDocumentPage() {
       setError(apiError?.message ?? '지원 기록 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setSaving(false)
+      setSavePhase(null)
     }
   }
 
@@ -355,8 +370,15 @@ export function ApplicationDocumentPage() {
   if (!isNewRoute && application.isLoading) return <section className="document-page"><p>지원 기록을 불러오는 중입니다.</p></section>
   if (!isNewRoute && (application.isError || !application.data)) return <section className="document-page"><p role="alert">지원 기록을 찾을 수 없습니다.</p><Link to="/applications">지원 기록 목록으로</Link></section>
 
+  const savePhaseIndex = savePhase ? savePhaseLabels.findIndex((phase) => phase.key === savePhase) : -1
+
   return <section className="document-page">
     <div className="document-page-topbar"><Link to="/applications">← 지원 기록</Link><div className="document-page-actions">{existingId && <button type="button" className="danger" disabled={saving || deleteApplication.isPending} onClick={() => void remove()}>삭제</button>}<button type="button" disabled={saving || deleteApplication.isPending} onClick={() => void save()}>{saving ? '저장 중…' : '저장'}</button></div></div>
+    {saving && <ol className="document-save-steps" aria-label="저장 진행">
+      {savePhaseLabels.map((phase, index) => <li key={phase.key} className={index < savePhaseIndex ? 'completed' : index === savePhaseIndex ? 'current' : ''}>
+        <span aria-hidden="true">{index < savePhaseIndex ? '✓' : index + 1}</span>{phase.label}
+      </li>)}
+    </ol>}
     <header className="document-page-header">
       <label className="document-page-title-field"><span>페이지 제목</span><input className="document-page-title" aria-label="페이지 제목" placeholder={DEFAULT_PAGE_TITLE} value={metadata.title} onChange={(event) => setMetadata({ ...metadata, title: event.target.value })} /></label>
       <div className="document-page-meta">

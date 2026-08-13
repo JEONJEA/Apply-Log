@@ -6,6 +6,7 @@
 # Backend
 backend/.gradle/
 backend/.gradle-user/
+backend/.gradle-verify/
 backend/build/
 backend/bin/
 backend/out/
@@ -26,3 +27,7 @@ frontend/.vite/
 *.log
 .DS_Store
 Thumbs.db
+
+# Java
+*.class
+bin/

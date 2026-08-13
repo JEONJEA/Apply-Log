@@ -23,7 +23,7 @@ export function TrashPage() {
     }
   }
 
-  return <section className="workspace-page">
+  return <section className="workspace-page trash-page">
     <header className="page-heading"><div><h1>휴지통</h1><p>삭제한 기업과 지원 기록은 표시된 영구 삭제 예정일까지 복구할 수 있습니다.</p></div></header>
     {success && <p role="status" className="success-message">{success}</p>}
     <div className="panel">

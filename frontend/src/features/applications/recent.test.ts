@@ -71,6 +71,6 @@ it('문서형 지원 기록은 페이지 제목과 직무 스냅샷으로 최근
   api.getApplication.mockResolvedValue(documentApplication)
 
   await expect(getRecentApplicationVisits('user-a')).resolves.toEqual([
-    expect.objectContaining({ title: '문서형 지원 기록', subtitle: 'Frontend Engineer' }),
+    expect.objectContaining({ companyName: 'ApplyLog', title: '문서형 지원 기록', subtitle: 'Frontend Engineer' }),
   ])
 })
