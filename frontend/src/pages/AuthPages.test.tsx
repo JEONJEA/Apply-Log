@@ -158,6 +158,7 @@ it('보호 페이지에 사용자 fallback과 공통 내비게이션을 표시�
   renderRoutes('/dashboard')
 
   expect(await screen.findByRole('navigation', { name: '주요 메뉴' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: '사용자 메뉴' })).toBeInTheDocument()
   expect(screen.getAllByText('네이버 사용자').length).toBeGreaterThan(0)
   expect(screen.queryByText('user@example.com')).not.toBeInTheDocument()
 })

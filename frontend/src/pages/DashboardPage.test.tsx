@@ -120,8 +120,21 @@ it('모든 목록의 빈 상태와 빠른 작업 링크를 표시한다', async 
   expect(screen.getByText('예정된 전형 일정이 없습니다.')).toBeInTheDocument()
   expect(screen.getByText('진행 중인 지원 기록이 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '새 지원 기록' })).toHaveAttribute('href', '/applications/new')
-  expect(screen.getByRole('link', { name: '기업 관리' })).toHaveAttribute('href', '/companies')
-  expect(screen.getByRole('link', { name: '채용공고 확인' })).toHaveAttribute('href', '/companies')
+  expect(screen.queryByRole('link', { name: '기업 관리' })).not.toBeInTheDocument()
+  expect(screen.getByText('채용공고 확인')).toBeInTheDocument()
+
+  const jobSites = [
+    ['잡코리아', 'https://www.jobkorea.co.kr/'],
+    ['원티드', 'https://www.wanted.co.kr/'],
+    ['사람인', 'https://www.saramin.co.kr/'],
+    ['점핏', 'https://www.jumpit.co.kr/'],
+  ] as const
+  for (const [name, href] of jobSites) {
+    const link = screen.getByRole('link', { name })
+    expect(link).toHaveAttribute('href', href)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
 })
 
 it('API 오류를 표시하고 사용자가 다시 시도할 수 있다', async () => {
