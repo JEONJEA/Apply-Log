@@ -7,7 +7,6 @@ import {
   RecentApplications,
   RecentViewedApplications,
   UpcomingDeadlines,
-  UpcomingStages,
 } from '../features/dashboard/components/DashboardSections'
 import { useDashboardQuery } from '../features/dashboard/hooks'
 import { getRecentApplicationVisits } from '../features/applications/recent'
@@ -54,7 +53,6 @@ export function DashboardPage() {
       <div className="dashboard-two-column">
         <RecentApplications title="진행 중인 지원" applications={value.recentApplications.filter((application) => application.status === 'APPLIED' || application.status === 'IN_PROGRESS')} />
         <UpcomingDeadlines deadlines={value.upcomingDeadlines} />
-        <UpcomingStages stages={value.upcomingStages} />
         <RecentViewedApplications applications={recentViewed.data ?? []} />
         <ApplicationStatusOverview counts={value.applicationStatusCounts} />
       </div>

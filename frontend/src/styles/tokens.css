@@ -1,0 +1,20 @@
+:root {
+  color-scheme: dark;
+  --workspace-bg: #0f1117;
+  --workspace-surface: #151821;
+  --workspace-surface-raised: #1b1f2a;
+  --workspace-surface-soft: #202532;
+  --workspace-border: #2a3040;
+  --workspace-border-strong: #3a4356;
+  --workspace-text: #f3f5fa;
+  --workspace-muted: #99a2b5;
+  --workspace-subtle: #6f788c;
+  --workspace-primary: #7b9cff;
+  --workspace-primary-strong: #5c7ff0;
+  --workspace-success: #5ed1a1;
+  --workspace-warning: #f0bd68;
+  --workspace-danger: #f0808d;
+  --workspace-radius: 0.75rem;
+  --workspace-shadow: 0 1rem 3rem rgb(0 0 0 / 18%);
+}
+

@@ -87,7 +87,27 @@ it('실제 새 지원 라우트에서 문서와 검색 메타데이터를 함께
     employmentType: 'FULL_TIME',
   })))
   await waitFor(() => expect(documentApi.updateApplicationDocument.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ applicationId: application.id })))
-  expect(screen.getByTestId('location')).toHaveTextContent(`/applications/${application.id}`)
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/applications/${application.id}`))
+})
+
+it('지원서 저장 중에는 저장 작업의 현재 단계를 안내한다', async () => {
+  let resolveDocument: (value: { schemaVersion: 1; content: typeof emptyContent; revision: number }) => void = () => undefined
+  documentApi.updateApplicationDocument.mockImplementationOnce(() => new Promise((resolve) => {
+    resolveDocument = resolve
+  }))
+  renderPage(`/applications/${application.id}`)
+
+  await screen.findByLabelText('페이지 제목')
+  fireEvent.click(screen.getAllByRole('button', { name: '저장' })[0])
+
+  expect(await screen.findByRole('list', { name: '저장 진행' })).toBeInTheDocument()
+  expect(screen.getByText('지원 정보')).toBeInTheDocument()
+  expect(screen.getByText('첨부 파일')).toBeInTheDocument()
+  expect(screen.getByText('문서 내용')).toBeInTheDocument()
+  expect(screen.getByText('정리')).toBeInTheDocument()
+
+  resolveDocument({ schemaVersion: 1, content: emptyContent, revision: 1 })
+  expect(await screen.findByText('지원 기록이 저장되었습니다.')).toBeInTheDocument()
 })
 
 it('문서 저장 실패 뒤 재시도해도 이미 업로드한 Asset을 중복 업로드하지 않는다', async () => {

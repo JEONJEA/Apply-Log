@@ -7,6 +7,7 @@ const limit = 5
 
 export interface RecentApplicationVisit {
   id: string
+  companyName: string
   title: string
   subtitle: string | null
   viewedAt: string
@@ -39,8 +40,14 @@ export async function getRecentApplicationVisits(userId: string): Promise<Recent
   const verified = await Promise.all(stored.map(async (visit) => {
     try {
       const application = await getApplication(visit.id)
+      const companyName = application.jobPosting?.companyName
+        ?? application.companyNameSnapshot
+        ?? application.pageTitle
+        ?? application.temporaryTitle
+        ?? '기업 미입력'
       return {
         id: application.id,
+        companyName,
         title: application.pageTitle ?? application.jobPosting?.companyName ?? application.companyNameSnapshot ?? application.temporaryTitle ?? '제목 없음',
         subtitle: application.jobPosting?.title ?? application.positionSnapshot ?? null,
         viewedAt: visit.viewedAt,

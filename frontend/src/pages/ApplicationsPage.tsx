@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { getApiError } from '../api/errors'
+import { usePersistentDisclosure } from '../components/usePersistentDisclosure'
 import { useApplicationsQuery } from '../features/applications/hooks'
 import {
   applicationHalfLabel, applicationHalfOptions, applicationStatusLabel, applicationStatusOptions,
@@ -66,8 +67,12 @@ function groupName(application: { applicationYear: number | null; half: Applicat
   if (groupBy === 'SEASON') return application.applicationYear && application.half
     ? `${application.applicationYear}년 ${applicationHalfLabel[application.half]}` : '시즌 미등록'
   if (groupBy === 'STATUS') return application.status ? applicationStatusLabel[application.status] : '상태 미등록'
-  if (groupBy === 'COMPANY') return application.companyName || application.companyNameSnapshot || application.pageTitle || application.temporaryTitle || '기업 미분류'
+  if (groupBy === 'COMPANY') return applicationCompanyName(application)
   return '전체 지원 기록'
+}
+
+function applicationCompanyName(application: { companyName: string | null; companyNameSnapshot?: string | null; pageTitle?: string | null; temporaryTitle: string | null }) {
+  return application.companyName || application.companyNameSnapshot || application.pageTitle || application.temporaryTitle || '기업 미등록'
 }
 
 export function ApplicationsPage() {
@@ -81,6 +86,8 @@ export function ApplicationsPage() {
   const [statuses, setStatuses] = useState<ApplicationStatus[]>(queryParams.status ?? [])
   const [employmentTypes, setEmploymentTypes] = useState<EmploymentType[]>(queryParams.employmentType ?? [])
   const applications = useApplicationsQuery(queryParams)
+  const halfDisclosure = usePersistentDisclosure('applications:halves')
+  const companyDisclosure = usePersistentDisclosure('applications:companies')
 
   useEffect(() => {
     setYear(queryParams.year ? String(queryParams.year) : '')
@@ -120,13 +127,60 @@ export function ApplicationsPage() {
     return [...map.entries()]
   }, [applications.data?.content, groupBy])
 
-  const renderRecords = (records: NonNullable<typeof applications.data>['content']) => <div className="application-record-list">{records.map((application) => {
-    const recordTitle = application.pageTitle?.trim() || application.companyName || application.temporaryTitle || '제목 없음'
+  const renderRecords = (records: NonNullable<typeof applications.data>['content'], options: { showCompany?: boolean } = {}) => {
+    const showCompany = options.showCompany ?? true
+    return <div className={`application-record-list${showCompany ? '' : ' without-company'}`}>
+      <div className="application-record-table-head" aria-hidden="true">
+        {showCompany && <span>기업</span>}
+        <span>직무</span><span>상태</span><span>고용 형태</span><span>지원일</span>
+      </div>
+      {records.map((application) => {
+    const recordTitle = application.pageTitle?.trim() || application.temporaryTitle?.trim() || application.jobPostingTitle?.trim() || '지원 기록'
+    const companyName = applicationCompanyName(application)
+    const position = application.position || application.positionSnapshot || application.jobPostingTitle || '직무 미등록'
+    const statusLabel = application.status ? applicationStatusLabel[application.status] : '상태 미등록'
+    const statusTone = application.status ? application.status.toLowerCase() : 'unknown'
+    const showRecordTitle = recordTitle !== companyName && recordTitle !== position
+    const recordLabel = `${companyName} · ${position} 지원 상세`
     return <article className="application-record" key={application.id}>
-      <Link className="application-record-link" to={`/applications/${application.id}`} aria-label={recordTitle} />
-      <div className="application-record-content"><h3>{recordTitle}</h3></div>
+      <Link className="application-record-link" to={`/applications/${application.id}`} aria-label={recordLabel} />
+      <div className="application-record-content">
+        {showCompany && <div className="application-record-company" data-label="기업">{companyName}</div>}
+        <div className="application-record-position" data-label="직무">
+          <strong>{position}</strong>
+          {showRecordTitle && <small title={recordTitle}>{recordTitle}</small>}
+        </div>
+        <div className="application-record-status" data-label="상태">
+          <span className={`status-badge status-${statusTone}`}>{statusLabel}</span>
+        </div>
+        <div className="application-record-employment" data-label="고용 형태">
+          {application.employmentType ? employmentTypeLabel[application.employmentType] : '미입력'}
+        </div>
+        {application.appliedAt
+          ? <time className="application-record-date" data-label="지원일" dateTime={application.appliedAt}>{new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(application.appliedAt))}</time>
+          : <span className="application-record-date" data-label="지원일">미입력</span>}
+      </div>
     </article>
-  })}</div>
+      })}
+    </div>
+  }
+
+  const renderCompanyGroup = (companyName: string, companyRecords: NonNullable<typeof applications.data>['content'], disclosureId: string) => <details key={companyName} className="application-company-group" aria-label={companyName}
+    open={companyDisclosure.isOpen(disclosureId)} onToggle={(event) => companyDisclosure.setOpen(disclosureId, event.currentTarget.open)}>
+    <summary className="application-group-header"><h3>{companyName}</h3><span>{companyRecords.length}개</span></summary>
+    {renderRecords(companyRecords, { showCompany: false })}
+  </details>
+
+  const renderCompanyGroups = (records: NonNullable<typeof applications.data>['content'], groupId: string) => {
+    const companyGroups = new Map<string, typeof records>()
+    records.forEach((application) => {
+      const companyName = applicationCompanyName(application)
+      companyGroups.set(companyName, [...(companyGroups.get(companyName) ?? []), application])
+    })
+    return <div className="application-company-groups">
+      {[...companyGroups.entries()].map(([companyName, companyRecords]) => renderCompanyGroup(companyName, companyRecords, `${groupId}:${companyName}`))}
+    </div>
+  }
 
   return <section className="workspace-page applications-page">
     <header className="page-heading"><div><h1>{groupBy === 'COMPANY' ? '기업별 보기' : '지원 현황'}</h1><p>{groupBy === 'COMPANY' ? '기업별로 저장한 지원 기록을 모아 봅니다.' : '저장한 지원 기록을 비교하고 빠르게 업데이트하세요.'}</p></div><Link className="link-button" to="/applications/new">새 지원 기록</Link></header>
@@ -155,13 +209,23 @@ export function ApplicationsPage() {
       {!applications.isPending && applications.isFetching && <p role="status" className="muted">조건을 적용하는 중입니다.</p>}
       {applications.isError && <p role="alert">{getApiError(applications.error)?.message ?? '지원 기록을 불러오지 못했습니다.'}</p>}
       {applications.data?.content.length === 0 && (activeFilters.length > 0 ? <div className="empty-state"><p>현재 검색 조건에 해당하는 지원 기록이 없습니다.</p><button type="button" className="secondary" onClick={() => setSearchParams({})}>필터 초기화</button></div> : <div className="empty-state"><p>아직 등록된 지원 기록이 없습니다.</p><Link className="link-button" to="/applications/new">첫 지원 기록 작성하기</Link></div>)}
-      <div className="application-groups">{groups.map(([title, records]) => groupBy === 'YEAR' ? <details key={title} className="application-year-group" open>
-        <summary><strong>{title}</strong><span>{records.length}개 지원 기록</span></summary>
+      <div className="application-groups">{groups.map(([title, records]) => groupBy === 'YEAR' ? <section key={title} className="application-year-section">
+        <header className="application-year-header"><h2>{title}</h2><span>{records.length}개 지원 기록</span></header>
         <div className="application-half-groups">
-          {applicationHalfOptions.map((option) => <section key={option.value} className="application-group" aria-label={`${title} ${option.label}`}><h2>{option.label}</h2>{renderRecords(records.filter((record) => record.half === option.value))}</section>)}
-          <section className="application-group" aria-label={`${title} 반기 미분류`}><h2>반기 미분류</h2>{renderRecords(records.filter((record) => !record.half))}</section>
+          {[...applicationHalfOptions.map((option) => ({ label: option.label, records: records.filter((record) => record.half === option.value) })), ...(records.some((record) => !record.half) ? [{ label: '반기 미분류', records: records.filter((record) => !record.half) }] : [])]
+            .map((group) => {
+              const disclosureId = `${title}:${group.label}`
+              return <details key={group.label} className="application-group" aria-label={`${title} ${group.label}`}
+                open={halfDisclosure.isOpen(disclosureId)} onToggle={(event) => halfDisclosure.setOpen(disclosureId, event.currentTarget.open)}>
+              <summary className="application-group-header"><h3>{group.label}</h3><span>{group.records.length}개</span></summary>
+              {group.records.length > 0 ? renderCompanyGroups(group.records, disclosureId) : <p className="application-group-empty">해당 반기에 등록된 지원 기록이 없습니다.</p>}
+            </details>
+            })}
         </div>
-      </details> : <section key={title} className="application-group" aria-label={title}><h2>{groupBy === 'NONE' ? '최근 수정한 지원 기록' : title}</h2>{renderRecords(records)}</section>)}</div>
+      </section> : groupBy === 'COMPANY' ? renderCompanyGroup(title, records, `COMPANY:${title}`) : <section key={title} className="application-group" aria-label={title}>
+        <header className="application-group-header"><h2>{groupBy === 'NONE' ? '최근 수정한 지원 기록' : title}</h2><span>{records.length}개</span></header>
+        {renderRecords(records)}
+      </section>)}</div>
       {applications.data && applications.data.totalPages > 1 && <div className="pagination"><button type="button" disabled={applications.data.first} onClick={() => navigate(queryParams, queryParams.page - 1)}>이전</button><span>{applications.data.page + 1} / {applications.data.totalPages}</span><button type="button" disabled={applications.data.last} onClick={() => navigate(queryParams, queryParams.page + 1)}>다음</button></div>}
     </section>
   </section>
