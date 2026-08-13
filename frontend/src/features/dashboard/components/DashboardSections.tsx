@@ -32,12 +32,33 @@ function formatTimeRemaining(value: string, now = Date.now()) {
   return `${Math.ceil(milliseconds / 86_400_000)}일 남음`
 }
 
+const jobSiteLinks = [
+  { name: '잡코리아', href: 'https://www.jobkorea.co.kr/' },
+  { name: '원티드', href: 'https://www.wanted.co.kr/' },
+  { name: '사람인', href: 'https://www.saramin.co.kr/' },
+  { name: '점핏', href: 'https://www.jumpit.co.kr/' },
+]
+
 export function QuickActions() {
   return (
     <nav className="dashboard-actions" aria-label="빠른 작업">
       <Link className="link-button" to="/applications/new">새 지원 기록</Link>
-      <Link className="dashboard-secondary-link" to="/companies">기업 관리</Link>
-      <Link className="dashboard-secondary-link" to="/companies">채용공고 확인</Link>
+      <div className="dashboard-job-links" aria-labelledby="dashboard-job-links-label">
+        <span id="dashboard-job-links-label" className="dashboard-secondary-label">채용공고 확인</span>
+        <div className="dashboard-job-link-list">
+          {jobSiteLinks.map((site) => (
+            <a
+              className="dashboard-secondary-link"
+              href={site.href}
+              key={site.name}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {site.name}
+            </a>
+          ))}
+        </div>
+      </div>
     </nav>
   )
 }

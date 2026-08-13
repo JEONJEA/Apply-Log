@@ -41,7 +41,7 @@ export function ProtectedLayout() {
             <Link to="/trash" aria-current={isTrash ? 'page' : undefined}>휴지통</Link>
             <Link className="header-new-application" to="/applications/new">+ 새 지원 기록</Link>
           </nav>
-          <div className="header-account">
+          <div className="header-account" role="group" aria-label="사용자 메뉴">
             {currentUser.data?.profileImageUrl
               ? <img className="header-avatar" src={currentUser.data.profileImageUrl} alt="" referrerPolicy="no-referrer" />
               : <span className="header-avatar-fallback" aria-hidden="true">{currentUser.data?.name?.slice(0, 1) || '사'}</span>}
