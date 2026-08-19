@@ -1,0 +1,152 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: ko-KR
+early_access: false
+tone_instructions: >-
+  한국어로 간결하고 근거가 분명하게 리뷰하세요. 실제 버그, 보안 문제,
+  API 계약 불일치, 회귀 가능성이 높은 문제를 우선 지적하고 단순한 취향이나
+  대규모 리팩터링은 제안하지 마세요. 문제가 없다면 억지로 지적하지 마세요.
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  review_details: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT MERGE"
+      - "[skip review]"
+
+  path_filters:
+    - "!frontend/node_modules/**"
+    - "!frontend/dist/**"
+    - "!backend/build/**"
+    - "!backend/.gradle/**"
+    - "!backend/data/**"
+    - "!data/**"
+    - "!**/coverage/**"
+    - "!**/.env"
+
+  path_instructions:
+    - path: "backend/src/main/java/**/*Controller.java"
+      instructions: |
+        Spring MVC Controller를 다음 기준으로 리뷰하세요.
+        - 요청 DTO의 Bean Validation과 인증 사용자 식별이 적용되어 있는지 확인하세요.
+        - Controller가 Repository를 직접 호출하거나 비즈니스 로직·소유권 검증을 수행하지 않는지 확인하세요.
+        - Service 호출과 응답 DTO 변환에 집중하는지 확인하세요.
+        - API 응답이 Entity를 직접 노출하지 않고 docs/api-spec.md의 계약과 일치하는지 확인하세요.
+        - 미인증, 잘못된 입력, 자원 없음, 상태 충돌이 공통 오류 형식으로 처리되는지 확인하세요.
+        - 인증된 사용자가 타인의 자원에 접근하면 존재하지 않는 자원과 동일하게 처리해 정보가 노출되지 않는지 확인하세요.
+
+    - path: "backend/src/main/java/**/*Service.java"
+      instructions: |
+        Spring Service와 도메인 규칙을 다음 기준으로 리뷰하세요.
+        - 트랜잭션 경계가 적절하고 읽기·변경 작업의 소유권 검증이 빠지지 않았는지 확인하세요.
+        - 사용자 소유 자원은 소유하지 않은 자원을 존재하지 않는 자원과 동일하게 처리하는지 확인하세요.
+        - 상태 충돌, 연관 자원, 물리 삭제, 파일 메타데이터 정리 규칙이 깨지지 않는지 확인하세요.
+        - 비밀값, 공급자 토큰, 일회용 OAuth code, 파일 저장 키가 로그나 응답에 노출되지 않는지 확인하세요.
+        - 외부 시스템이나 파일 저장 실패 시 데이터와 실제 파일의 일관성이 보장되는지 확인하세요.
+
+    - path: "backend/src/main/java/**/*Repository.java"
+      instructions: |
+        Repository와 데이터 접근 코드를 다음 기준으로 리뷰하세요.
+        - 사용자 소유권 조건이 필요한 조회·수정·삭제 쿼리에 포함되어 있는지 확인하세요.
+        - 목록 조회에 페이지 크기 제한과 안정적인 정렬이 적용되는지 확인하세요.
+        - N+1 조회, 불필요한 전체 조회, 연관관계 직렬화 의존이 없는지 확인하세요.
+        - Repository가 Controller나 API 응답 모델에 비즈니스 책임을 넘기지 않는지 확인하세요.
+
+    - path: "backend/src/main/java/**/*.java"
+      instructions: |
+        ApplyLog 백엔드 공통 기준을 적용하세요.
+        - Java 21과 Spring Boot 3.5 기준으로 검토하세요.
+        - 요청·응답 DTO와 Entity를 분리하고 Entity 연관관계의 JSON 직렬화에 의존하지 않는지 확인하세요.
+        - Bean Validation, 전역 예외 처리, ISO 8601 오프셋 일시, 페이지네이션 계약을 확인하세요.
+        - Google OIDC와 Naver OAuth2만 허용하며 이메일만으로 외부 계정을 병합하지 않는지 확인하세요.
+        - 파일은 최대 20MB이며 도메인별 허용 확장자, 요청 Content-Type, 실제 MIME, 파일명, 빈 파일 검증을 우회하지 않는지 확인하세요.
+
+    - path: "backend/src/test/java/**/*.java"
+      instructions: |
+        해당 기능에 적용되는 범위에서 백엔드 테스트를 리뷰하세요.
+        - 성공 경로뿐 아니라 잘못된 입력, 미인증, 소유권 없음, 자원 없음, 상태 충돌을 검증하는지 확인하세요.
+        - 사용자 간 데이터 격리와 페이지네이션이 필요한 기능은 이를 검증하는지 확인하세요.
+        - 인증·파일 기능이라면 OAuth code 재사용·만료, 토큰 회전·로그아웃, 파일 검증·삭제 실패 보상도 확인하세요.
+        - 관련 없는 도메인의 테스트를 추가하라고 제안하지 마세요.
+        - 구현 세부사항보다 API 계약과 사용자 관점의 결과를 검증하는지 확인하세요.
+
+    - path: "frontend/src/**/*.{ts,tsx}"
+      instructions: |
+        React·TypeScript 프론트엔드를 다음 기준으로 리뷰하세요.
+        - API 요청·응답 타입이 Entity가 아니라 docs/api-spec.md의 계약을 따르는지 확인하세요.
+        - 서버 상태는 TanStack Query, 폼은 React Hook Form과 Zod, HTTP 요청은 공통 Axios 인스턴스를 사용하는지 확인하세요.
+        - 페이지 컴포넌트에 직접 API 호출이나 복잡한 비즈니스 로직이 들어가지 않는지 확인하세요.
+        - any, 하드코딩된 API URL·토큰, 사용자 입력 HTML의 위험한 렌더링이 없는지 확인하세요.
+        - 주요 목록과 요청 흐름에 로딩·빈 데이터·오류·재시도 상태가 있고 중요한 삭제·제출 작업에 확인 UI가 있는지 확인하세요.
+        - 액세스 토큰·리프레시 토큰·OAuth provider token이 URL이나 로그에 노출되지 않는지 확인하세요.
+
+    - path: "frontend/src/api/**/*.{ts,tsx}"
+      instructions: |
+        API 클라이언트 코드는 다음을 집중적으로 확인하세요.
+        - 공통 Axios 인스턴스와 인증 재발급·원 요청 1회 재시도 정책을 우회하지 않는지 확인하세요.
+        - 오류를 공통 오류 타입으로 변환하고 fieldErrors와 일반 오류를 구분하는지 확인하세요.
+        - Blob 다운로드와 Object URL 정리가 필요한 흐름에서 메모리 누수가 없는지 확인하세요.
+        - API 응답을 임의로 변환해 문서 계약과 프론트엔드 타입이 어긋나지 않는지 확인하세요.
+
+    - path: "frontend/src/**/*.test.{ts,tsx}"
+      instructions: |
+        해당 화면 또는 기능에 적용되는 범위에서 Vitest와 React Testing Library 테스트를 리뷰하세요.
+        - 로딩·빈 데이터·오류·재시도와 중요 작업 확인 UI를 검증하는지 확인하세요.
+        - 인증 만료, 네트워크 실패, 필드 오류, 중복 제출 등 관련 실패 경로를 다루는지 확인하세요.
+        - 구현 세부사항에 과도하게 결합되지 않고 사용자가 보는 결과와 API 계약을 검증하는지 확인하세요.
+        - 관련 없는 도메인의 테스트를 추가하라고 제안하지 마세요.
+
+    - path: "backend/src/main/resources/**/*.{yml,yaml}"
+      instructions: |
+        Spring 설정 파일을 다음 기준으로 리뷰하세요.
+        - OAuth Client Secret, JWT 서명 키, 데이터베이스·Redis 접속 정보가 하드코딩되지 않았는지 확인하세요.
+        - 기본·local·oauth·test 프로필의 설정 경계와 환경변수 기본값이 안전한지 확인하세요.
+        - 운영에서 ddl-auto가 validate이고 파일 저장 경로가 외부 설정으로 주입되는지 확인하세요.
+
+    - path: "backend/schema/mysql/**/*.sql"
+      instructions: |
+        MySQL 스키마 변경을 다음 기준으로 리뷰하세요.
+        - DROP, TRUNCATE, 대량 DELETE, 기존 데이터 변환은 데이터 손실과 실행 순서를 명확히 검토하세요.
+        - 기존 데이터·외래 키·인덱스·NOT NULL 제약과 호환되는지 확인하세요.
+        - 수동 실행이 필요한 마이그레이션은 README 또는 관련 운영 문서의 적용 순서와 주의사항도 함께 갱신하는지 확인하세요.
+        - 이미 적용한 마이그레이션의 재실행을 전제로 한 위험한 변경을 제안하지 마세요.
+
+    - path: "docker-compose.yml"
+      instructions: |
+        로컬 인프라 설정을 다음 기준으로 리뷰하세요.
+        - 비밀값을 하드코딩하지 않고 환경변수로 주입하는지 확인하세요.
+        - MySQL·Redis의 포트, 볼륨, 헬스 체크, 데이터 영속성 변경이 기존 개발 환경과 호환되는지 확인하세요.
+        - 데이터 볼륨을 삭제하거나 초기화할 수 있는 변경은 명확한 문서화와 주의가 있는지 확인하세요.
+
+    - path: "backend/build.gradle"
+      instructions: |
+        Gradle 의존성과 빌드 설정을 다음 기준으로 리뷰하세요.
+        - Java 21과 Spring Boot 3.5 호환성을 확인하세요.
+        - 보안·인증·파일 처리 의존성 변경이 기존 기능과 충돌하지 않는지 확인하세요.
+        - 테스트 실행 설정과 런타임 전용 의존성 구분이 유지되는지 확인하세요.
+
+    - path: "docs/**/*.md"
+      instructions: |
+        문서 변경은 실제 구현과 일치하는지 확인하세요.
+        - docs/api-spec.md의 요청·응답·오류·페이지네이션·일시 형식이 백엔드와 프론트엔드에 동일하게 반영되는지 확인하세요.
+        - 인증, 소유권, 토큰 저장, 파일 검증, 삭제 정책과 관련된 보안 설명이 누락되거나 오래되지 않았는지 확인하세요.
+        - 구현되지 않은 내용을 완료된 것으로 표현하지 않는지 확인하세요.
+
+    - path: "README.md"
+      instructions: |
+        실행 방법, 환경변수, 마이그레이션, 파일 저장소, 로컬 인프라 설명이 실제 코드와 일치하는지 확인하세요.
+        비밀값이나 실제 운영 토큰이 문서에 포함되지 않는지 확인하세요.
+
+chat:
+  auto_reply: true
+
