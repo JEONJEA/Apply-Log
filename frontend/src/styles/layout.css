@@ -86,7 +86,9 @@ a {
 }
 
 .primary-navigation a,
-.sidebar-new-application {
+.sidebar-new-application,
+.sidebar-inquiry-button,
+.sidebar-inquiry-history-button {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -102,6 +104,9 @@ a {
 
 .primary-navigation a:hover,
 .sidebar-new-application:hover,
+.sidebar-inquiry-button:hover,
+.sidebar-inquiry-history-button:hover,
+.sidebar-action-group a[aria-current='page'],
 .primary-navigation a[aria-current='page'] {
   border-color: var(--workspace-border);
   background: var(--workspace-surface-soft);
@@ -136,6 +141,20 @@ a {
   gap: 1rem;
   margin-left: auto;
   padding: 0.65rem 1.25rem 0.65rem 0.75rem;
+}
+
+.sidebar-action-group {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.sidebar-inquiry-button,
+.sidebar-inquiry-history-button {
+  justify-content: center;
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface-soft);
+  color: var(--workspace-text);
 }
 
 .sidebar-new-application {
@@ -347,16 +366,6 @@ a {
   color: var(--workspace-muted);
 }
 
-.dashboard-job-links {
-  padding: 0.5rem;
-  border-color: var(--workspace-border);
-  background: var(--workspace-surface-raised);
-}
-
-.dashboard-secondary-label {
-  color: var(--workspace-muted);
-}
-
 .dashboard-secondary-link {
   padding: 0.55rem 0.7rem;
   border-color: var(--workspace-border-strong);
@@ -376,8 +385,50 @@ a {
   padding: 1.25rem;
 }
 
+.trash-page .card-list {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
 .trash-page .item-card {
   border-radius: var(--workspace-radius);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+}
+
+.trash-page .trash-item-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 1rem;
+}
+
+.trash-page .trash-item-main h2,
+.trash-page .trash-remaining-days {
+  margin: 0;
+}
+
+.trash-page .trash-item-main h2 {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-page .trash-remaining-days {
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.trash-page .item-card > button {
+  flex: 0 0 auto;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.8rem;
 }
 
 .trash-page .item-card strong {
@@ -396,6 +447,14 @@ a {
 .trash-page .empty-state {
   margin: 0;
   text-align: center;
+}
+
+@media (max-width: 640px) {
+  .trash-page .trash-item-main {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
 }
 
 .panel h2,

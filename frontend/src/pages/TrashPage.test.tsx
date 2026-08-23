@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TrashPage } from './TrashPage'
 
@@ -25,11 +25,16 @@ beforeEach(() => {
     companyName: item.companyName, message: '삭제한 항목과 관련 데이터가 복구되었습니다.' })
 })
 
-it('휴지통 목록과 복구 기한 임박 경고를 색상 외 문구로 표시한다', async () => {
+it('휴지통 항목은 기업명과 남은 일수 중심으로 표시한다', async () => {
   renderPage()
   expect(await screen.findByRole('heading', { name: item.companyName })).toBeInTheDocument()
-  expect(screen.getByText('복구 기한 임박: 2일 남음')).toBeInTheDocument()
-  expect(screen.getByText(/채용공고 2개 · 지원 기록 3개 · 파일 3개/)).toBeInTheDocument()
+  const card = screen.getByRole('article')
+  expect(screen.getByText('2일 남음')).toBeInTheDocument()
+  expect(within(card).queryByText('복구 기한 임박: 2일 남음')).not.toBeInTheDocument()
+  expect(within(card).queryByText(/채용공고 2개 · 지원 기록 3개 · 파일 3개/)).not.toBeInTheDocument()
+  expect(within(card).queryByText(/삭제 시각/)).not.toBeInTheDocument()
+  expect(within(card).queryByText(/영구 삭제 예정일/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '복구' })).toBeInTheDocument()
 })
 
 it('전체 복구를 확인하고 성공 후 휴지통을 갱신한다', async () => {

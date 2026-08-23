@@ -88,6 +88,8 @@ Base URL을 포함한 전체 경로는 `GET /api/v1/health`다.
 | CoverLetterAnswerStatus | `DRAFT`, `SUBMITTED` |
 | SubmissionFileType | `RESUME`, `COVER_LETTER`, `PORTFOLIO`, `CAREER_DESCRIPTION`, `CERTIFICATE`, `OTHER` |
 | JobPostingAttachmentType | `SCREENSHOT`, `PDF`, `TEXT`, `OTHER` |
+| InquiryStatus | `RECEIVED`, `IN_PROGRESS`, `ANSWERED`, `RESOLVED` |
+| InquiryMessageRole | `USER`, `ADMIN` |
 
 Enum 전송값은 위 문자열을 그대로 사용한다. 프론트엔드 표시 문구는 별도 매핑한다.
 
@@ -549,7 +551,40 @@ Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일�
 
 `recentApplications`는 현재 사용자의 지원을 `updatedAt` 내림차순으로 최대 5개 반환한다. `appliedAt`만 `null` 가능이며 상세 메모·전형·자기소개서·파일은 포함하지 않는다.
 
-## 13. 프론트엔드 연동 규칙
+## 13. 문의 API
+
+모든 문의 API는 JWT 인증이 필요하다. 사용자 API는 현재 사용자가 작성한 문의만 대상으로 하며, 소유하지 않은 문의와 메시지는 `404`로 처리한다. 문의 생성은 사용자별 10분 5회, 메시지 전송은 사용자별 10분 20회로 제한한다. Redis rate limit 저장소 장애 시에는 요청을 허용한다.
+
+### 13.1 사용자 문의 API
+
+| 메서드·경로 | 인증 | Body/Query | 성공 |
+|---|---:|---|---|
+| `POST /inquiries` | O | `title`, `content` | `201 InquiryResponse` |
+| `GET /inquiries` | O | `page`, `size`, `sort` | `200 PageResponse<InquiryResponse>` |
+| `GET /inquiries/{inquiryId}` | O | 없음 | `200 InquiryResponse` |
+| `GET /inquiries/{inquiryId}/messages` | O | `beforeId`, `afterId`, `limit` | `200 InquiryMessagePageResponse` |
+| `POST /inquiries/{inquiryId}/messages` | O | `content` | `200 InquiryMessageResponse` |
+
+`title`은 필수 100자, `content`와 메시지는 필수 5,000자 제한이다. 문의 생성 시 상태는 `RECEIVED`이고 원문은 첫 `USER` 메시지로 저장한다. 사용자는 모든 상태의 문의에 메시지를 보낼 수 있으며, 메시지를 보내면 상태가 `RECEIVED`로 변경된다.
+
+목록의 `InquiryResponse`는 `id`, `title`, `content`, `status`, `adminAnswer`, `answeredAt`, `createdAt`, `updatedAt`을 반환한다. 메시지는 최초 50개를 생성 시각 오름차순으로 반환하며 `beforeId`는 이전 메시지, `afterId`는 이후 메시지를 조회한다. 응답은 `content`, `hasPrevious`, `hasNext`, `oldestId`, `newestId`를 포함한다.
+
+### 13.2 관리자 문의 API
+
+`/admin/inquiries` 경로는 DB 사용자 권한이 `ROLE_ADMIN`인 경우에만 접근할 수 있다.
+
+| 메서드·경로 | 인증 | Body/Query | 성공 |
+|---|---:|---|---|
+| `GET /admin/inquiries` | `ADMIN` | `page`, `size`, `sort` | `200 PageResponse<AdminInquiryResponse>` |
+| `GET /admin/inquiries/{inquiryId}` | `ADMIN` | 없음 | `200 AdminInquiryResponse` |
+| `PATCH /admin/inquiries/{inquiryId}/answer` | `ADMIN` | `content` | `200 InquiryMessageResponse` |
+| `PATCH /admin/inquiries/{inquiryId}/status` | `ADMIN` | `status` | `200 AdminInquiryResponse` |
+| `GET /admin/inquiries/{inquiryId}/messages` | `ADMIN` | `beforeId`, `afterId`, `limit` | `200 InquiryMessagePageResponse` |
+| `POST /admin/inquiries/{inquiryId}/messages` | `ADMIN` | `content` | `200 InquiryMessageResponse` |
+
+관리자 답변은 `inquiry_messages`에 `ADMIN`으로 저장하고 `adminAnswer`, `answeredBy`, `answeredAt`을 갱신한 뒤 상태를 `ANSWERED`로 변경한다. `ANSWERED`는 상태 API에서 직접 지정할 수도 있다. `RESOLVED` 문의에 답변하려면 먼저 `IN_PROGRESS`로 변경해야 한다.
+
+## 14. 프론트엔드 연동 규칙
 
 - 목록 화면은 Summary DTO, 상세 화면은 Detail DTO를 사용한다.
 - 프론트엔드는 응답에 문서화되지 않은 Entity 필드를 기대하지 않는다.
@@ -559,7 +594,7 @@ Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일�
 - 파일 다운로드는 바이너리 응답과 `Content-Disposition`을 처리한다.
 - API 오류의 `fieldErrors`는 폼에 연결하고 나머지 오류는 영역 또는 페이지 수준에 표시한다.
 
-## 14. 구현 전 남은 확정 사항
+## 15. 구현 전 남은 확정 사항
 
 - Spring Boot와 Node.js의 세부 버전
 - 각 목록 API에서 허용할 정렬 필드 전체 목록

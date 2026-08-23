@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { getDashboard } from '../features/dashboard/api'
 import type { DashboardResponse } from '../features/dashboard/types'
 import { DashboardPage } from './DashboardPage'
+import '../styles/global.css'
 
 vi.mock('../features/dashboard/api', () => ({ getDashboard: vi.fn() }))
 vi.mock('../features/auth/api', () => ({
@@ -87,6 +88,12 @@ it('한 번의 대시보드 Query로 요약, 마감 공고와 최근 지원을 �
   expect(screen.getByRole('link', { name: /최종 합격 2/ })).toHaveAttribute('href', '/applications?status=PASSED&page=0')
   expect(screen.queryByRole('link', { name: /탈락 4/ })).not.toBeInTheDocument()
 
+  const summaryRule = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find((rule) => rule.cssText.startsWith('.dashboard-summary-grid {'))
+  expect(summaryRule?.cssText).toContain('display: grid')
+  expect(summaryRule?.cssText).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
+
   for (const label of ['지원 예정', '지원 완료', '전형 진행 중', '최종 합격', '탈락', '지원 포기']) {
     expect(screen.getAllByText(label).length).toBeGreaterThan(0)
   }
@@ -121,7 +128,12 @@ it('모든 목록의 빈 상태와 빠른 작업 링크를 표시한다', async 
   expect(screen.getByText('진행 중인 지원 기록이 없습니다.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '새 지원 기록' })).toHaveAttribute('href', '/applications/new')
   expect(screen.queryByRole('link', { name: '기업 관리' })).not.toBeInTheDocument()
-  expect(screen.getByText('채용공고 확인')).toBeInTheDocument()
+  expect(screen.queryByText('채용공고 확인')).not.toBeInTheDocument()
+  expect(document.querySelector('.dashboard-job-links')).toBeNull()
+
+  const quickActions = screen.getByRole('navigation', { name: '빠른 작업' })
+  expect(quickActions.children).toHaveLength(5)
+  expect(quickActions.firstElementChild).toHaveTextContent('새 지원 기록')
 
   const jobSites = [
     ['잡코리아', 'https://www.jobkorea.co.kr/'],
@@ -134,6 +146,7 @@ it('모든 목록의 빈 상태와 빠른 작업 링크를 표시한다', async 
     expect(link).toHaveAttribute('href', href)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).toHaveClass('dashboard-secondary-link')
   }
 })
 

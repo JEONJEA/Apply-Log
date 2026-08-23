@@ -31,12 +31,10 @@ export function TrashPage() {
       {trash.isError && <p role="alert">{getApiError(trash.error)?.message ?? '휴지통을 불러오지 못했습니다.'}</p>}
       {trash.data?.length === 0 && <p className="empty-state">휴지통이 비어 있습니다.</p>}
       <div className="card-list">{trash.data?.map((item) => <article className={`item-card ${item.remainingDays <= 3 ? 'trash-expiring' : ''}`} key={item.deletionGroupId}>
-        <h2>{item.companyName}</h2>
-        <p className="muted">{item.rootType === 'APPLICATION' ? '지원 기록' : '기업'} 항목</p>
-        <p>삭제 시각 {new Date(item.deletedAt).toLocaleString('ko-KR')}</p>
-        <p>영구 삭제 예정일 {new Date(item.purgeAt).toLocaleString('ko-KR')}</p>
-        <p><strong>{item.remainingDays <= 3 ? `복구 기한 임박: ${item.remainingDays}일 남음` : `${item.remainingDays}일 남음`}</strong></p>
-        <p>채용공고 {item.jobPostingCount}개 · 지원 기록 {item.applicationCount}개 · 파일 {item.fileCount}개</p>
+        <div className="trash-item-main">
+          <h2>{item.companyName}</h2>
+          <p className="trash-remaining-days"><strong>{item.remainingDays}일 남음</strong></p>
+        </div>
         <button type="button" disabled={!item.restorable} onClick={() => setSelected(item)}>복구</button>
       </article>)}</div>
     </div>

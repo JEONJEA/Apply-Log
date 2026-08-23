@@ -1,5 +1,6 @@
 package com.applylog.user;
 
 public enum UserRole {
-    USER
+    USER,
+    ADMIN
 }

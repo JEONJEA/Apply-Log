@@ -61,6 +61,10 @@ public class User {
         this.profileImageUrl = profileImageUrl;
     }
 
+    public void changeRole(UserRole role) {
+        this.role = role;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

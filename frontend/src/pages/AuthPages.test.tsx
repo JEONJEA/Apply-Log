@@ -8,6 +8,7 @@ import { tokenStorage } from '../features/auth/tokenStorage'
 import { DashboardPage } from './DashboardPage'
 import { LoginPage } from './LoginPage'
 import { OAuthCallbackPage } from './OAuthCallbackPage'
+import '../styles/global.css'
 
 const apiMocks = vi.hoisted(() => ({
   beginOAuthLogin: vi.fn(),
@@ -60,6 +61,7 @@ function renderRoutes(initialEntry: string) {
           <Route element={<ProtectedRoute />}>
             <Route element={<ProtectedLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/inquiries" element={<h1>문의 내역</h1>} />
               <Route path="/companies" element={<h1>기업 관리</h1>} />
               <Route path="/applications" element={<h1>지원 현황</h1>} />
             </Route>
@@ -163,20 +165,76 @@ it('보호 페이지에 사용자 fallback과 공통 내비게이션을 표시�
   expect(screen.queryByText('user@example.com')).not.toBeInTheDocument()
 })
 
-it('기업 관리 메뉴는 숨기고 기업별 보기 메뉴의 현재 경로만 활성화한다', async () => {
+it('데스크톱에서는 모바일 전용 로고와 메뉴 버튼을 숨긴다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/dashboard')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(getComputedStyle(document.querySelector('.mobile-app-header') as HTMLElement).display).toBe('none')
+})
+
+it('모바일 메뉴의 주요 메뉴는 세로 목록이고 빠른 작업은 한 줄이다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue({ ...user, role: 'ADMIN' })
+  renderRoutes('/dashboard')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  const mobileMenuButton = document.querySelector('.mobile-app-header .mobile-menu-button')
+  expect(mobileMenuButton).not.toBeNull()
+  fireEvent.click(mobileMenuButton as HTMLElement)
+
+  const mobileNavigation = document.querySelector('.mobile-sidebar .primary-navigation')
+  expect(mobileNavigation?.children).toHaveLength(4)
+  expect(mobileNavigation).toHaveTextContent('대시보드')
+  expect(mobileNavigation).toHaveTextContent('지원 현황')
+  expect(mobileNavigation).toHaveTextContent('휴지통')
+  expect(mobileNavigation).toHaveTextContent('문의 관리')
+
+  const mobileActions = document.querySelector('.mobile-sidebar .sidebar-action-group')
+  expect(mobileActions?.children).toHaveLength(3)
+  expect(mobileActions).toHaveTextContent('문의 내역')
+  expect(mobileActions).toHaveTextContent('문의하기')
+  expect(mobileActions).toHaveTextContent('새 지원 기록')
+})
+
+it('문의 내역과 문의하기를 새 지원 기록 버튼 왼쪽에 순서대로 표시한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/dashboard')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  const actionGroup = document.querySelector('.sidebar-action-group')
+  expect(actionGroup?.children[0]).toHaveTextContent('문의 내역')
+  expect(actionGroup?.children[1]).toHaveTextContent('문의하기')
+  expect(actionGroup?.children[2]).toHaveTextContent('새 지원 기록')
+})
+
+it('문의 경로에 따라 문의 내역과 문의하기의 활성 상태를 표시한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/inquiries')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(screen.getByRole('link', { name: '문의 내역' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: '문의하기' })).not.toHaveAttribute('aria-current', 'page')
+})
+
+it('기업 관리와 기업별 보기 전용 메뉴는 숨기고 지원 현황을 활성화한다', async () => {
   tokenStorage.setTokens(tokens)
   apiMocks.getCurrentUser.mockResolvedValue(user)
 
   const companyPage = renderRoutes('/companies')
   await screen.findByRole('navigation', { name: '주요 메뉴' })
   expect(screen.queryByRole('link', { name: /기업 관리/ })).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /기업별 보기/ })).not.toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('link', { name: /기업별 보기/ })).not.toBeInTheDocument()
   companyPage.unmount()
 
   const companyView = renderRoutes('/applications?groupBy=COMPANY')
   await screen.findByRole('navigation', { name: '주요 메뉴' })
   expect(document.querySelectorAll('a[aria-current="page"]')).toHaveLength(1)
-  expect(screen.getByRole('link', { name: /기업별 보기/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /지원 현황/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('link', { name: /기업별 보기/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /기업 관리/ })).not.toBeInTheDocument()
   companyView.unmount()
 })

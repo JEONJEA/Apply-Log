@@ -183,7 +183,7 @@ export function ApplicationsPage() {
   }
 
   return <section className="workspace-page applications-page">
-    <header className="page-heading"><div><h1>{groupBy === 'COMPANY' ? '기업별 보기' : '지원 현황'}</h1><p>{groupBy === 'COMPANY' ? '기업별로 저장한 지원 기록을 모아 봅니다.' : '저장한 지원 기록을 비교하고 빠르게 업데이트하세요.'}</p></div><Link className="link-button" to="/applications/new">새 지원 기록</Link></header>
+    <header className="page-heading"><div><h1>지원 현황</h1><p>저장한 지원 기록을 비교하고 빠르게 업데이트하세요.</p></div><Link className="link-button" to="/applications/new">새 지원 기록</Link></header>
     <section className="panel application-controls" aria-label="지원 목록 검색과 보기 설정">
       <div className="quick-filter-row" aria-label="빠른 필터">{quickFilters.map((filter) => {
         const selected = (filter.statuses ?? []).join(',') === (queryParams.status ?? []).join(',')
