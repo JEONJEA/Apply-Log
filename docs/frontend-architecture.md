@@ -145,7 +145,7 @@ features/applications/
 
 알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. OAuth callback 성공 후 `/dashboard`로 이동한다.
 
-인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업별 보기는 `/applications?groupBy=COMPANY`, 지원 현황은 `/applications`, 문의 내역은 `/inquiries`, 휴지통은 `/trash`로 이동한다. `문의하기`는 상단 우측 액션 영역에서 `새 지원 기록` 바로 왼쪽에 배치한다. 기업 관리·채용공고 하위 경로는 공통 메뉴에 노출하지 않고 직접 접근 흐름에서 사용한다.
+인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 지원 현황은 `/applications`, 문의 내역은 `/inquiries`, 휴지통은 `/trash`로 이동한다. 지원 현황의 `groupBy=COMPANY`는 별도 메뉴가 아닌 기업별 그룹 보기 상태다. `문의하기`는 상단 우측 액션 영역에서 `새 지원 기록` 바로 왼쪽에 배치한다. 기업 관리·채용공고 하위 경로는 공통 메뉴에 노출하지 않고 직접 접근 흐름에서 사용한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 

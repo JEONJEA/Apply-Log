@@ -6,6 +6,7 @@ import { InquiryCreatePage } from './InquiryCreatePage'
 import { InquiriesPage } from './InquiriesPage'
 import { InquiryDetailPage } from './InquiryDetailPage'
 import { AdminInquiriesPage } from './AdminInquiriesPage'
+import { AdminInquiryDetailPage } from './AdminInquiryDetailPage'
 import '../styles/global.css'
 
 const inquiryApi = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ function renderAt(path: string, element: React.ReactNode) {
     <Route path="/inquiries" element={<>{element}<div data-testid="location">list</div></>} />
     <Route path="/inquiries/:inquiryId" element={<>{element}<div data-testid="location">detail</div></>} />
     <Route path="/admin/inquiries" element={<>{element}<div data-testid="location">admin-list</div></>} />
+    <Route path="/admin/inquiries/:inquiryId" element={<>{element}<div data-testid="location">admin-detail</div></>} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -41,6 +43,8 @@ beforeEach(() => {
   inquiryApi.listInquiries.mockResolvedValue(page([inquiry]))
   inquiryApi.getInquiry.mockResolvedValue(inquiry)
   inquiryApi.getInquiryMessages.mockResolvedValue(messagePage)
+  inquiryApi.getAdminInquiry.mockResolvedValue({ ...inquiry, userId: 'user-1', userEmail: 'owner@example.com', userName: '지원자', answeredBy: 'admin-1' })
+  inquiryApi.getAdminInquiryMessages.mockResolvedValue(messagePage)
   inquiryApi.createInquiry.mockResolvedValue(inquiry)
   inquiryApi.listAdminInquiries.mockResolvedValue(page([{ ...inquiry, userId: 'user-1', userEmail: 'owner@example.com', userName: '지원자', answeredBy: 'admin-1' }]))
 })
@@ -69,21 +73,30 @@ it('사용자 문의 목록에 제목, 상태와 최근 관리자 답변을 표�
   expect(screen.getByRole('link', { name: /로그인 문의/ })).toHaveAttribute('href', '/inquiries/inquiry-1')
 })
 
-it('문의 목록 카드의 흰 배경과 본문 색상을 대비되게 적용한다', async () => {
+it('문의 목록 카드와 본문은 문의 입력창과 같은 어두운 배경과 밝은 글자색을 사용한다', async () => {
   renderAt('/inquiries', <InquiriesPage />)
 
   const card = await screen.findByRole('link', { name: /로그인 문의/ })
-  expect(window.getComputedStyle(card).backgroundColor).toBe('rgb(255, 255, 255)')
   const cardRule = Array.from(document.styleSheets)
     .flatMap((sheet) => Array.from(sheet.cssRules))
     .find((rule) => rule.cssText.startsWith('a.inquiry-list-card'))
-  expect(cardRule?.cssText).toContain('color: #1f2937')
-  expect(cardRule?.cssText).toContain('background: #fff')
+  expect(cardRule?.cssText).toContain('color: var(--workspace-text)')
+  expect(cardRule?.cssText).toContain('background: var(--workspace-surface-raised)')
   expect(cardRule?.cssText).toContain('text-decoration: none')
+  const messageRule = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find((rule) => rule.cssText.startsWith('.inquiry-message {'))
+  expect(messageRule?.cssText).toContain('color: var(--workspace-text)')
+  expect(messageRule?.cssText).toContain('background: var(--workspace-surface-raised)')
+  const inputRule = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find((rule) => rule.cssText.startsWith('.inquiry-message-form textarea'))
+  expect(inputRule?.cssText).toContain('background: var(--workspace-surface-raised)')
 })
 
-it('문의 상세에서 원본과 메시지를 표시하고 해결 상태에서는 입력을 막는다', async () => {
+it('문의 상세에서 원본과 메시지를 표시하고 해결 상태에서도 추가 메시지를 보낼 수 있다', async () => {
   inquiryApi.getInquiry.mockResolvedValue({ ...inquiry, status: 'RESOLVED', adminAnswer: null })
+  inquiryApi.sendInquiryMessage.mockResolvedValue({ ...messagePage.content[0], id: 'message-2', content: '추가 문의입니다.' })
   renderAt('/inquiries/inquiry-1', <InquiryDetailPage />)
 
   expect(await screen.findByRole('heading', { name: '로그인 문의' })).toBeInTheDocument()
@@ -93,8 +106,13 @@ it('문의 상세에서 원본과 메시지를 표시하고 해결 상태에서�
     expect(message).not.toBeNull()
     expect(message).toHaveTextContent('로그인이 되지 않습니다.')
   })
-  expect(screen.getByText('해결된 문의입니다. 추가 문의가 있으면 새 문의를 작성해 주세요.')).toBeInTheDocument()
-  expect(screen.queryByLabelText('메시지')).not.toBeInTheDocument()
+  const messageInput = screen.getByLabelText('메시지')
+  expect(messageInput).toBeInTheDocument()
+  expect(messageInput).toHaveAttribute('rows', '2')
+  expect(screen.queryByText('해결된 문의입니다. 추가 문의가 있으면 새 문의를 작성해 주세요.')).not.toBeInTheDocument()
+  fireEvent.change(messageInput, { target: { value: '추가 문의입니다.' } })
+  fireEvent.click(screen.getByRole('button', { name: '메시지 보내기' }))
+  await waitFor(() => expect(inquiryApi.sendInquiryMessage).toHaveBeenCalledWith('inquiry-1', '추가 문의입니다.'))
 })
 
 it('관리자 문의 목록에 작성자 이메일을 표시한다', async () => {
@@ -102,4 +120,15 @@ it('관리자 문의 목록에 작성자 이메일을 표시한다', async () =>
 
   expect(await screen.findByText('owner@example.com')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '문의 관리' })).toBeInTheDocument()
+})
+
+it('관리자 문의 상세의 우측 상태 선택창에서 ANSWERED를 직접 선택할 수 있다', async () => {
+  inquiryApi.updateAdminInquiryStatus.mockResolvedValue({ ...inquiry, status: 'ANSWERED' })
+  renderAt('/admin/inquiries/inquiry-1', <AdminInquiryDetailPage />)
+
+  const status = await screen.findByLabelText('문의 상태')
+  expect(status).toHaveValue('ANSWERED')
+  expect(document.querySelector('.inquiry-status-panel')).toBeNull()
+  fireEvent.change(status, { target: { value: 'ANSWERED' } })
+  await waitFor(() => expect(inquiryApi.updateAdminInquiryStatus).toHaveBeenCalledWith('inquiry-1', 'ANSWERED'))
 })

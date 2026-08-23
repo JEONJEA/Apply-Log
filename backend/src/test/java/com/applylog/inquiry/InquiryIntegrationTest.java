@@ -121,7 +121,7 @@ class InquiryIntegrationTest {
     }
 
     @Test
-    void resolvedInquiryCannotReceiveMessagesUntilAdminReopensIt() throws Exception {
+    void resolvedInquiryCanReceiveMessagesAndAdminMustReopenBeforeAnswering() throws Exception {
         UUID inquiryId = create(owner, "해결 문의", "해결할 내용입니다.");
         mockMvc.perform(patch("/api/v1/admin/inquiries/{id}/status", inquiryId).with(auth(admin))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -130,7 +130,15 @@ class InquiryIntegrationTest {
         mockMvc.perform(post("/api/v1/inquiries/{id}/messages", inquiryId).with(auth(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"다시 문의합니다.\"}"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/inquiries/{id}", inquiryId).with(auth(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+
+        mockMvc.perform(patch("/api/v1/admin/inquiries/{id}/status", inquiryId).with(auth(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"RESOLVED\"}"))
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/admin/inquiries/{id}/messages", inquiryId).with(auth(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"답변\"}"))
@@ -146,14 +154,17 @@ class InquiryIntegrationTest {
     }
 
     @Test
-    void answeredCannotBeSetDirectlyAndNonAdminCannotUseAdminApi() throws Exception {
+    void answeredCanBeSetDirectlyAndNonAdminCannotUseAdminApi() throws Exception {
         UUID inquiryId = create(owner, "상태 문의", "상태를 확인합니다.");
         mockMvc.perform(patch("/api/v1/admin/inquiries/{id}/status", inquiryId).with(auth(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"ANSWERED\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ANSWERED"));
         mockMvc.perform(get("/api/v1/admin/inquiries").with(auth(owner)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
     @Test

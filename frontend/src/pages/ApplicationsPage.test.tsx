@@ -95,10 +95,10 @@ it('지원 기록 행을 클릭하면 지원 상세로 이동한다', async () =
   expect(await screen.findByRole('heading', { name: '지원 상세 화면' })).toBeInTheDocument()
 })
 
-it('기업별 보기에서 기업과 직무를 하나의 박스 안에 묶는다', async () => {
+it('지원 현황의 기업별 그룹에서 기업과 직무를 하나의 박스 안에 묶는다', async () => {
   renderApplications('/applications?groupBy=COMPANY')
 
-  expect(await screen.findByRole('heading', { name: '기업별 보기' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '지원 현황' })).toBeInTheDocument()
   const companyGroup = (await screen.findByText('Apply Corp')).closest('details') as HTMLDetailsElement
   expect(companyGroup).toHaveClass('application-company-group')
   expect(companyGroup).toContainElement(screen.getByText('Apply Corp'))
@@ -111,7 +111,7 @@ it('기업별 보기에서 기업과 직무를 하나의 박스 안에 묶는다
   expect((companyGroup as HTMLDetailsElement).open).toBe(true)
 })
 
-it('지원 현황과 기업별 보기의 접힘 상태를 다시 방문해도 유지한다', async () => {
+it('지원 현황의 기본·기업별 보기 접힘 상태를 다시 방문해도 유지한다', async () => {
   const view = renderApplications()
   const supportCompanyGroup = (await screen.findByText('Apply Corp')).closest('details') as HTMLDetailsElement
   closeDetails(supportCompanyGroup)

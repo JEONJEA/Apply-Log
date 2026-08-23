@@ -313,7 +313,7 @@
 ## 9.7 문의하기
 
 - [x] 사용자·관리자 문의와 대화 메시지 엔티티, 상태와 role enum, MySQL migration을 구현한다.
-- [x] 문의 생성 시 첫 사용자 메시지 저장, 사용자 소유권, RESOLVED 충돌과 ANSWERED 자동 전환을 구현한다.
+- [x] 문의 생성 시 첫 사용자 메시지 저장, 사용자 소유권, 모든 상태의 사용자 메시지 허용과 ANSWERED 전환을 구현한다.
 - [x] 관리자 목록·상세·상태 변경·답변 API와 ROLE_ADMIN 접근 제어를 구현한다.
 - [x] Redis fail-open rate limit과 `beforeId`·`afterId` cursor 메시지 조회를 구현한다.
 - [x] `/inquiries/new`, `/inquiries`, `/inquiries/:inquiryId` 사용자 화면과 관리자 화면을 구현한다.

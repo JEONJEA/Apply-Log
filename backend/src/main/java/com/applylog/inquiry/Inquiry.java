@@ -75,9 +75,6 @@ public class Inquiry {
     }
 
     public void receiveUserMessage() {
-        if (status == InquiryStatus.RESOLVED) {
-            throw new IllegalStateException("해결된 문의에는 메시지를 보낼 수 없습니다.");
-        }
         status = InquiryStatus.RECEIVED;
     }
 

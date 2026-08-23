@@ -116,7 +116,7 @@ export function useSendInquiryMessageMutation(admin = false) {
 export function useUpdateAdminInquiryStatusMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ inquiryId, status }: { inquiryId: string; status: Exclude<AdminInquiry['status'], 'ANSWERED'> }) => updateAdminInquiryStatus(inquiryId, status),
+    mutationFn: ({ inquiryId, status }: { inquiryId: string; status: AdminInquiry['status'] }) => updateAdminInquiryStatus(inquiryId, status),
     onSuccess: (inquiry) => {
       client.setQueryData(inquiryKeys.adminDetail(inquiry.id), inquiry)
       client.invalidateQueries({ queryKey: inquiryKeys.adminLists() })

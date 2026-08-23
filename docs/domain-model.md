@@ -238,7 +238,7 @@ erDiagram
 | Inquiry | `id`, `userId`, `title`, `content`, `status`, `adminAnswer`, `answeredBy`, `answeredAt`, `createdAt`, `updatedAt` | 문의 원문과 최신 관리자 답변 |
 | InquiryMessage | `id`, `inquiryId`, `senderUserId`, `senderRole`, `content`, `createdAt` | 대화형 메시지 이력 |
 
-문의 생성은 `RECEIVED`와 첫 `USER` 메시지를 하나의 트랜잭션으로 만든다. 사용자 메시지는 `RESOLVED` 상태에서 거부하고 그 밖의 상태에서는 문의를 `RECEIVED`로 전환한다. 관리자 메시지는 `ADMIN`으로 저장하고 최신 답변·답변자·답변 시각을 갱신한 뒤 `ANSWERED`로 전환한다. 관리자 상태 변경 API는 `ANSWERED`를 직접 지정할 수 없다. 모든 조회와 변경은 사용자 소유권 또는 `ADMIN` 권한을 확인한다.
+문의 생성은 `RECEIVED`와 첫 `USER` 메시지를 하나의 트랜잭션으로 만든다. 사용자 메시지는 모든 상태에서 허용하고 문의를 `RECEIVED`로 전환한다. 관리자 메시지는 `ADMIN`으로 저장하고 최신 답변·답변자·답변 시각을 갱신한 뒤 `ANSWERED`로 전환한다. 관리자 상태 변경 API는 네 가지 상태를 모두 직접 지정할 수 있다. 단, `RESOLVED` 문의에 관리자 메시지를 보내려면 먼저 `IN_PROGRESS`로 변경해야 한다. 모든 조회와 변경은 사용자 소유권 또는 `ADMIN` 권한을 확인한다.
 
 ## 4. 열거형
 

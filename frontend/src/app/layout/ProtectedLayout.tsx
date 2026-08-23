@@ -12,9 +12,7 @@ export function ProtectedLayout() {
   const currentUser = useCurrentUserQuery()
 
   const isHome = location.pathname === '/dashboard'
-  const isCompanyView = location.pathname === '/applications' && new URLSearchParams(location.search).get('groupBy') === 'COMPANY'
-  const isApplications = (location.pathname === '/applications'
-    || location.pathname.startsWith('/applications/')) && !isCompanyView
+  const isApplications = location.pathname === '/applications' || location.pathname.startsWith('/applications/')
   const isTrash = location.pathname === '/trash'
   const isInquiryCreate = location.pathname === '/inquiries/new'
   const isInquiryHistory = (location.pathname === '/inquiries' || location.pathname.startsWith('/inquiries/')) && !isInquiryCreate
@@ -48,10 +46,6 @@ export function ProtectedLayout() {
       <Link to="/dashboard" aria-current={isHome ? 'page' : undefined}>
         <span className="navigation-icon" aria-hidden="true">⌂</span>
         <span>대시보드</span>
-      </Link>
-      <Link to="/applications?groupBy=COMPANY" aria-current={isCompanyView ? 'page' : undefined}>
-        <span className="navigation-icon" aria-hidden="true">▤</span>
-        <span>기업별 보기</span>
       </Link>
       <Link to="/applications" aria-current={isApplications ? 'page' : undefined}>
         <span className="navigation-icon" aria-hidden="true">✓</span>

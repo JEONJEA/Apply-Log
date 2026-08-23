@@ -86,9 +86,6 @@ public class InquiryService {
     public InquiryMessageResponse sendUserMessage(UUID userId, UUID inquiryId, InquiryMessageCreateRequest request) {
         rateLimitService.check(userId, "message", MESSAGE_LIMIT, RATE_LIMIT_WINDOW);
         Inquiry inquiry = findOwned(userId, inquiryId);
-        if (inquiry.getStatus() == InquiryStatus.RESOLVED) {
-            throw new ResourceConflictException("해결된 문의에는 추가 메시지를 보낼 수 없습니다.");
-        }
         User user = findUser(userId);
         inquiry.receiveUserMessage();
         return InquiryMessageResponse.from(messageRepository.save(
@@ -134,11 +131,6 @@ public class InquiryService {
     @Transactional
     public AdminInquiryResponse updateStatus(UUID adminId, UUID inquiryId, InquiryStatusUpdateRequest request) {
         requireAdmin(adminId);
-        if (request.status() == InquiryStatus.ANSWERED) {
-            throw new InvalidRequestException(
-                    "문의 상태를 변경할 수 없습니다.", "status", "ANSWERED는 관리자 답변을 작성할 때 자동으로 설정됩니다."
-            );
-        }
         Inquiry inquiry = findInquiry(inquiryId);
         inquiry.updateStatus(request.status());
         return AdminInquiryResponse.from(inquiry);

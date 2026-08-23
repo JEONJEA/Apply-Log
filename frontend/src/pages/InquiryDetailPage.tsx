@@ -16,6 +16,6 @@ export function InquiryDetailPage() {
     <div className="document-page-topbar"><Link to="/inquiries">← 문의 내역</Link><Link className="secondary button-like" to="/inquiries/new">새 문의</Link></div>
     <header className="page-heading"><div><h1>{inquiry.data.title}</h1><p>작성일 {new Date(inquiry.data.createdAt).toLocaleString('ko-KR')}</p></div><span className="status-badge">{inquiryStatusLabel(inquiry.data.status)}</span></header>
     <article className="panel inquiry-original"><h2>원본 문의</h2><p className="text-block">{inquiry.data.content}</p></article>
-    <InquiryChat inquiryId={inquiry.data.id} status={inquiry.data.status} />
+    <InquiryChat inquiryId={inquiry.data.id} />
   </section>
 }

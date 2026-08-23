@@ -59,7 +59,7 @@ export async function sendAdminInquiryMessage(inquiryId: string, content: string
   return data
 }
 
-export async function updateAdminInquiryStatus(inquiryId: string, status: Exclude<AdminInquiry['status'], 'ANSWERED'>) {
+export async function updateAdminInquiryStatus(inquiryId: string, status: AdminInquiry['status']) {
   const { data } = await apiClient.patch<AdminInquiry>(`/admin/inquiries/${inquiryId}/status`, { status })
   return data
 }

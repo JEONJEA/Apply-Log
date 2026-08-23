@@ -565,7 +565,7 @@ Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일�
 | `GET /inquiries/{inquiryId}/messages` | O | `beforeId`, `afterId`, `limit` | `200 InquiryMessagePageResponse` |
 | `POST /inquiries/{inquiryId}/messages` | O | `content` | `200 InquiryMessageResponse` |
 
-`title`은 필수 100자, `content`와 메시지는 필수 5,000자 제한이다. 문의 생성 시 상태는 `RECEIVED`이고 원문은 첫 `USER` 메시지로 저장한다. `RESOLVED` 문의에는 사용자가 메시지를 보낼 수 없으며, 일반 메시지를 보내면 상태가 `RECEIVED`로 변경된다.
+`title`은 필수 100자, `content`와 메시지는 필수 5,000자 제한이다. 문의 생성 시 상태는 `RECEIVED`이고 원문은 첫 `USER` 메시지로 저장한다. 사용자는 모든 상태의 문의에 메시지를 보낼 수 있으며, 메시지를 보내면 상태가 `RECEIVED`로 변경된다.
 
 목록의 `InquiryResponse`는 `id`, `title`, `content`, `status`, `adminAnswer`, `answeredAt`, `createdAt`, `updatedAt`을 반환한다. 메시지는 최초 50개를 생성 시각 오름차순으로 반환하며 `beforeId`는 이전 메시지, `afterId`는 이후 메시지를 조회한다. 응답은 `content`, `hasPrevious`, `hasNext`, `oldestId`, `newestId`를 포함한다.
 
@@ -582,7 +582,7 @@ Asset의 `purpose`는 `INLINE_IMAGE`, `ATTACHMENT`, `SUBMISSION`이다. 파일�
 | `GET /admin/inquiries/{inquiryId}/messages` | `ADMIN` | `beforeId`, `afterId`, `limit` | `200 InquiryMessagePageResponse` |
 | `POST /admin/inquiries/{inquiryId}/messages` | `ADMIN` | `content` | `200 InquiryMessageResponse` |
 
-관리자 답변은 `inquiry_messages`에 `ADMIN`으로 저장하고 `adminAnswer`, `answeredBy`, `answeredAt`을 갱신한 뒤 상태를 `ANSWERED`로 변경한다. `ANSWERED`는 상태 API에서 직접 지정할 수 없다. `RESOLVED` 문의에 답변하려면 먼저 `IN_PROGRESS`로 변경해야 한다.
+관리자 답변은 `inquiry_messages`에 `ADMIN`으로 저장하고 `adminAnswer`, `answeredBy`, `answeredAt`을 갱신한 뒤 상태를 `ANSWERED`로 변경한다. `ANSWERED`는 상태 API에서 직접 지정할 수도 있다. `RESOLVED` 문의에 답변하려면 먼저 `IN_PROGRESS`로 변경해야 한다.
 
 ## 14. 프론트엔드 연동 규칙
 

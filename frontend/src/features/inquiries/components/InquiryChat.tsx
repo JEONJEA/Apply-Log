@@ -8,22 +8,17 @@ import {
   useSendInquiryMessageMutation,
 } from '../hooks'
 import { inquiryMessageSchema, type InquiryMessageFormValues } from '../schemas'
-import type { InquiryStatus } from '../types'
-
 interface InquiryChatProps {
   inquiryId: string
-  status: InquiryStatus
   admin?: boolean
 }
 
-export function InquiryChat({ inquiryId, status, admin = false }: InquiryChatProps) {
+export function InquiryChat({ inquiryId, admin = false }: InquiryChatProps) {
   const messages = useInquiryMessagesQuery(inquiryId, admin)
   const loadPrevious = useLoadPreviousInquiryMessagesMutation(inquiryId, admin)
   const send = useSendInquiryMessageMutation(admin)
   const form = useForm<InquiryMessageFormValues>({ resolver: zodResolver(inquiryMessageSchema), defaultValues: { content: '' } })
   const apiError = getApiError(send.error)
-  const isResolved = status === 'RESOLVED'
-
   const submit = form.handleSubmit(async (values) => {
     await send.mutateAsync({ inquiryId, content: values.content })
     form.reset()
@@ -53,13 +48,11 @@ export function InquiryChat({ inquiryId, status, admin = false }: InquiryChatPro
         </article>
       })}
     </div>
-    {isResolved
-      ? <p className="inquiry-resolved-notice">해결된 문의입니다. 추가 문의가 있으면 새 문의를 작성해 주세요.</p>
-      : <form className="inquiry-message-form" onSubmit={(event) => { void submit(event) }}>
-        <label>메시지<textarea rows={4} maxLength={5000} {...form.register('content')} disabled={send.isPending} /></label>
-        {form.formState.errors.content && <p role="alert" className="field-error">{form.formState.errors.content.message}</p>}
-        {apiError && !apiError.fieldErrors.length && <p role="alert" className="form-error">{apiError.message}</p>}
-        <div className="button-row"><button type="submit" disabled={send.isPending}>{send.isPending ? '전송 중…' : admin ? '답변 보내기' : '메시지 보내기'}</button></div>
-      </form>}
+    <form className="inquiry-message-form" onSubmit={(event) => { void submit(event) }}>
+      <label>메시지<textarea rows={2} maxLength={5000} {...form.register('content')} disabled={send.isPending} /></label>
+      {form.formState.errors.content && <p role="alert" className="field-error">{form.formState.errors.content.message}</p>}
+      {apiError && !apiError.fieldErrors.length && <p role="alert" className="form-error">{apiError.message}</p>}
+      <div className="button-row"><button type="submit" disabled={send.isPending}>{send.isPending ? '전송 중…' : admin ? '답변 보내기' : '메시지 보내기'}</button></div>
+    </form>
   </section>
 }
