@@ -16,6 +16,9 @@ export function ProtectedLayout() {
   const isApplications = (location.pathname === '/applications'
     || location.pathname.startsWith('/applications/')) && !isCompanyView
   const isTrash = location.pathname === '/trash'
+  const isInquiryCreate = location.pathname === '/inquiries/new'
+  const isInquiryHistory = (location.pathname === '/inquiries' || location.pathname.startsWith('/inquiries/')) && !isInquiryCreate
+  const isAdminInquiries = location.pathname === '/admin/inquiries' || location.pathname.startsWith('/admin/inquiries/')
 
   useEffect(() => {
     setMobileMenuOpen(false)
@@ -58,7 +61,19 @@ export function ProtectedLayout() {
         <span className="navigation-icon" aria-hidden="true">⌫</span>
         <span>휴지통</span>
       </Link>
+      {currentUser.data?.role === 'ADMIN' && <Link to="/admin/inquiries" aria-current={isAdminInquiries ? 'page' : undefined}>
+        <span className="navigation-icon" aria-hidden="true">⚙</span>
+        <span>문의 관리</span>
+      </Link>}
     </nav>
+  )
+
+  const actions = (
+    <div className="sidebar-action-group">
+      <Link className="sidebar-inquiry-history-button" to="/inquiries" aria-current={isInquiryHistory ? 'page' : undefined}>문의 내역</Link>
+      <Link className="sidebar-inquiry-button" to="/inquiries/new" aria-current={isInquiryCreate ? 'page' : undefined}>문의하기</Link>
+      <Link className="sidebar-new-application" to="/applications/new">＋ 새 지원 기록</Link>
+    </div>
   )
 
   const account = (
@@ -86,7 +101,7 @@ export function ProtectedLayout() {
         </Link>
         <div className="sidebar-navigation">{navigation}</div>
         <div className="sidebar-bottom">
-          <Link className="sidebar-new-application" to="/applications/new">＋ 새 지원 기록</Link>
+          {actions}
           {account}
         </div>
       </aside>
@@ -107,7 +122,7 @@ export function ProtectedLayout() {
             <button type="button" className="mobile-menu-button" aria-label="메뉴 닫기" onClick={() => setMobileMenuOpen(false)}>×</button>
           </div>
           <div className="sidebar-navigation">{navigation}</div>
-          <div className="sidebar-bottom">{account}</div>
+          <div className="sidebar-bottom">{actions}{account}</div>
         </aside>
       </div>}
       <main className="app-main protected-content">

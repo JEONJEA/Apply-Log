@@ -28,6 +28,9 @@ erDiagram
     APPLICATION ||--o{ SUBMISSION_FILE : has
     USER ||--o{ TRASH_DELETION_GROUP : owns
     TRASH_DELETION_GROUP ||--|| COMPANY : groups
+    USER ||--o{ INQUIRY : writes
+    INQUIRY ||--o{ INQUIRY_MESSAGE : contains
+    USER ||--o{ INQUIRY_MESSAGE : sends
 ```
 
 `JobPosting`과 `Application`에도 `userId`를 둔다. 상위 관계만 따라가도 소유자를 알 수 있지만, 사용자 범위 쿼리와 권한 검사를 단순하고 명시적으로 유지하기 위한 의도적인 중복이다. 저장 시 연관 자원들의 소유자가 동일한지 Service에서 검증한다.
@@ -226,9 +229,20 @@ erDiagram
 
 공통 저장 규칙: 실제 파일은 `FILE_STORAGE_ROOT` 아래 `users/{userId}/applications/{applicationId}/submissions/{fileId}` 또는 `users/{userId}/job-postings/{jobPostingId}/attachments/{fileId}`에 저장한다. 원본 파일명은 경로에 사용하지 않는다. 저장소 저장 후 DB를 기록하며 DB 실패 시 파일을 보상 삭제한다. 실제 파일 삭제 실패는 단일 자원과 부모 삭제를 모두 중단하고, 실제 파일이 이미 없으면 경고 로그 후 메타데이터를 정리한다.
 
+### 3.12 Inquiry와 InquiryMessage
+
+`Inquiry`는 사용자가 서비스에 등록한 문의의 원문과 현재 처리 상태를 저장한다. `InquiryMessage`는 사용자 또는 관리자가 문의에 남긴 대화 메시지다.
+
+| 엔티티 | 주요 필드 | 설명 |
+|---|---|---|
+| Inquiry | `id`, `userId`, `title`, `content`, `status`, `adminAnswer`, `answeredBy`, `answeredAt`, `createdAt`, `updatedAt` | 문의 원문과 최신 관리자 답변 |
+| InquiryMessage | `id`, `inquiryId`, `senderUserId`, `senderRole`, `content`, `createdAt` | 대화형 메시지 이력 |
+
+문의 생성은 `RECEIVED`와 첫 `USER` 메시지를 하나의 트랜잭션으로 만든다. 사용자 메시지는 `RESOLVED` 상태에서 거부하고 그 밖의 상태에서는 문의를 `RECEIVED`로 전환한다. 관리자 메시지는 `ADMIN`으로 저장하고 최신 답변·답변자·답변 시각을 갱신한 뒤 `ANSWERED`로 전환한다. 관리자 상태 변경 API는 `ANSWERED`를 직접 지정할 수 없다. 모든 조회와 변경은 사용자 소유권 또는 `ADMIN` 권한을 확인한다.
+
 ## 4. 열거형
 
-### 3.12 TrashDeletionGroup과 논리 삭제 필드
+### 4.1 TrashDeletionGroup과 논리 삭제 필드
 
 `TrashDeletionGroup`은 기업 또는 지원 기록 aggregate의 삭제·복구·영구 삭제 감사 단위다. `id`, `userId`, `rootType=(COMPANY|APPLICATION)`, `rootId`, `rootName`, `deletedAt`, `purgeAt`, `status`, 하위 자원별 개수, `lastError`, 생성·수정 시각을 저장한다. 상태는 `TRASHED`, `RESTORED`, `PURGE_PENDING`, `PURGED`, `PURGE_FAILED`다.
 
@@ -236,7 +250,7 @@ erDiagram
 
 | 열거형 | 값 |
 |---|---|
-| UserRole | `USER` |
+| UserRole | `USER`, `ADMIN` |
 | SocialProvider | `GOOGLE`, `NAVER` |
 | ApplicationHalf | `FIRST_HALF`, `SECOND_HALF` |
 | EmploymentType | `FULL_TIME`, `INTERN`, `CONTRACT`, `PART_TIME`, `OTHER` |

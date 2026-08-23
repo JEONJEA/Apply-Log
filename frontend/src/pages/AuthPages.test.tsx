@@ -60,6 +60,7 @@ function renderRoutes(initialEntry: string) {
           <Route element={<ProtectedRoute />}>
             <Route element={<ProtectedLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/inquiries" element={<h1>문의 내역</h1>} />
               <Route path="/companies" element={<h1>기업 관리</h1>} />
               <Route path="/applications" element={<h1>지원 현황</h1>} />
             </Route>
@@ -161,6 +162,28 @@ it('보호 페이지에 사용자 fallback과 공통 내비게이션을 표시�
   expect(screen.getByRole('group', { name: '사용자 메뉴' })).toBeInTheDocument()
   expect(screen.getAllByText('네이버 사용자').length).toBeGreaterThan(0)
   expect(screen.queryByText('user@example.com')).not.toBeInTheDocument()
+})
+
+it('문의 내역과 문의하기를 새 지원 기록 버튼 왼쪽에 순서대로 표시한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/dashboard')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  const actionGroup = document.querySelector('.sidebar-action-group')
+  expect(actionGroup?.children[0]).toHaveTextContent('문의 내역')
+  expect(actionGroup?.children[1]).toHaveTextContent('문의하기')
+  expect(actionGroup?.children[2]).toHaveTextContent('새 지원 기록')
+})
+
+it('문의 경로에 따라 문의 내역과 문의하기의 활성 상태를 표시한다', async () => {
+  tokenStorage.setTokens(tokens)
+  apiMocks.getCurrentUser.mockResolvedValue(user)
+  renderRoutes('/inquiries')
+
+  await screen.findByRole('navigation', { name: '주요 메뉴' })
+  expect(screen.getByRole('link', { name: '문의 내역' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: '문의하기' })).not.toHaveAttribute('aria-current', 'page')
 })
 
 it('기업 관리 메뉴는 숨기고 기업별 보기 메뉴의 현재 경로만 활성화한다', async () => {

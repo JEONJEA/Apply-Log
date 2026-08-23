@@ -67,7 +67,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + principal.role().name()))
             );
-            if (!idleSessionStore.touch(principal.userId(), sessionProperties.idleTimeout())) {
+            boolean backgroundRequest = "true".equalsIgnoreCase(request.getHeader("X-ApplyLog-Background"));
+            boolean sessionValid = backgroundRequest
+                    ? idleSessionStore.exists(principal.userId())
+                    : idleSessionStore.touch(principal.userId(), sessionProperties.idleTimeout());
+            if (!sessionValid) {
                 refreshTokenStore.delete(principal.userId());
                 SecurityContextHolder.clearContext();
                 authenticationEntryPoint.commenceSessionExpired(request, response);

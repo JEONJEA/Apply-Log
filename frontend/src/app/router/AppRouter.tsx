@@ -14,6 +14,11 @@ import { JobPostingDetailPage } from '../../pages/JobPostingDetailPage'
 import { ApplicationsPage } from '../../pages/ApplicationsPage'
 import { ApplicationDocumentPage } from '../../pages/ApplicationDocumentPage'
 import { TrashPage } from '../../pages/TrashPage'
+import { InquiryCreatePage } from '../../pages/InquiryCreatePage'
+import { InquiriesPage } from '../../pages/InquiriesPage'
+import { InquiryDetailPage } from '../../pages/InquiryDetailPage'
+import { AdminInquiriesPage } from '../../pages/AdminInquiriesPage'
+import { AdminInquiryDetailPage } from '../../pages/AdminInquiryDetailPage'
 
 const router = createBrowserRouter([
   {
@@ -37,6 +42,11 @@ const router = createBrowserRouter([
               { path: 'applications/new', element: <ApplicationDocumentPage /> },
               { path: 'applications/:applicationId', element: <ApplicationDocumentPage /> },
               { path: 'trash', element: <TrashPage /> },
+              { path: 'inquiries/new', element: <InquiryCreatePage /> },
+              { path: 'inquiries', element: <InquiriesPage /> },
+              { path: 'inquiries/:inquiryId', element: <InquiryDetailPage /> },
+              { path: 'admin/inquiries', element: <AdminInquiriesPage /> },
+              { path: 'admin/inquiries/:inquiryId', element: <AdminInquiryDetailPage /> },
             ],
           },
         ],

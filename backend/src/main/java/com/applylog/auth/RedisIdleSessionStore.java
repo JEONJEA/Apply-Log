@@ -41,6 +41,12 @@ public class RedisIdleSessionStore implements IdleSessionStore {
     }
 
     @Override
+    public boolean exists(UUID userId) {
+        Boolean result = redisTemplate.hasKey(key(userId));
+        return Boolean.TRUE.equals(result);
+    }
+
+    @Override
     public void delete(UUID userId) {
         redisTemplate.delete(key(userId));
     }

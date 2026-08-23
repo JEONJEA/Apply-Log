@@ -77,6 +77,27 @@
   .mobile-sidebar .sidebar-navigation {
     flex: 1;
   }
+
+  .mobile-sidebar .sidebar-bottom {
+    align-items: stretch;
+    flex-direction: column;
+    margin-left: 0;
+    padding: 0.75rem;
+  }
+
+  .mobile-sidebar .sidebar-action-group {
+    flex-direction: column;
+  }
+
+  .mobile-sidebar .sidebar-action-group a {
+    justify-content: center;
+  }
+
+  .mobile-sidebar .sidebar-account {
+    padding: 0.75rem 0 0;
+    border-top: 1px solid var(--workspace-border);
+    border-left: 0;
+  }
 }
 
 @media (max-width: 640px) {

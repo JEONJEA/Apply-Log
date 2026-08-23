@@ -422,6 +422,16 @@ class AuthIntegrationTest {
         }
 
         @Override
+        public boolean exists(UUID userId) {
+            Instant expiration = expirations.get(userId);
+            if (expiration == null || !expiration.isAfter(Instant.now())) {
+                expirations.remove(userId);
+                return false;
+            }
+            return true;
+        }
+
+        @Override
         public void delete(UUID userId) {
             expirations.remove(userId);
         }

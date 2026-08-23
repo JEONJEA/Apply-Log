@@ -23,7 +23,8 @@ frontend/src/
 │  ├─ cover-letters/
 │  ├─ submission-files/
 │  ├─ job-posting-attachments/
-│  └─ dashboard/
+│  ├─ dashboard/
+│  └─ inquiries/
 ├─ components/
 ├─ api/
 ├─ hooks/
@@ -80,6 +81,7 @@ features/applications/
 - `cover-letters/`: 문항·현재 답변·글자 수·제출 상태
 - `submission-files/`: `SubmissionFile` 업로드·목록·다운로드·수정·삭제
 - `dashboard/`: 통계 카드, 기간·상태 현황, 마감 공고와 예정 전형
+- `inquiries/`: 사용자 문의, 관리자 문의 목록·상세, 대화 메시지와 polling
 
 두 파일 도메인은 `job-posting-attachments/`와 `submission-files/`로 분리한다. 공통 파일 크기 표시와 `Content-Disposition` Blob 저장은 `utils/files.ts`, 공통 React Hook Form·Zod 업로드 폼은 `components/FileUploadForm.tsx`에 둔다. 내부 저장 키나 서버 경로는 프론트 타입에 포함하지 않는다.
 
@@ -127,6 +129,11 @@ features/applications/
 | `/companies/:companyId` | CompanyDetailPage | O | 기업 상세와 공고 목록 |
 | `/job-postings/:jobPostingId` | JobPostingDetailPage | O | 채용공고 원본 텍스트와 원본 파일 |
 | `/trash` | TrashPage | O | 기업 삭제 그룹 목록과 전체 복구 |
+| `/inquiries/new` | InquiryCreatePage | O | 문의 작성 |
+| `/inquiries` | InquiriesPage | O | 사용자 문의 내역 |
+| `/inquiries/:inquiryId` | InquiryDetailPage | O | 문의 대화 상세 |
+| `/admin/inquiries` | AdminInquiriesPage | `ADMIN` | 전체 문의 목록 |
+| `/admin/inquiries/:inquiryId` | AdminInquiryDetailPage | `ADMIN` | 관리자 문의 대화 상세 |
 
 지원 상세는 `ApplicationDetailPage`와 `features/application-workspace/hooks/useApplicationEditor.ts`를 조합한다. 훅은 지원·채용공고·전형·자기소개서·제출 파일·채용공고 원본 파일의 서버 값을 하나의 편집 초안으로 복사하고 서버 ID, 임시 ID, 삭제 예정 상태와 항목별 저장 기준선을 관리한다. `JobPostingSourceSection`은 `originalContent` 입력/표시와 `JobPostingAttachmentsSection`을 한 카드로 조합한다. 파일 섹션은 조회 모드에서 Query·다운로드·서버 Blob 미리보기를 사용하고, 수정 모드에서는 훅이 전달한 초안만 변경해 자체 Mutation을 실행하지 않는다. 전체 저장은 채용공고 기본 정보 → 원본 텍스트 → 원본 파일 → 지원 → 전형 → 자기소개서 → 제출 파일 순으로 기존 API를 호출한다. 신규 문항이나 파일 생성 성공 뒤 후속 항목이 실패하면 실제 서버 ID와 기준선을 남겨 재시도에서 중복 생성·업로드하지 않는다. 성공한 부분은 기준선을 갱신하고 실패한 `File`과 입력값은 보존한다. 성공 시 관련 Query를 무효화하고 최종 성공 메시지 하나만 표시한다.
 
@@ -138,7 +145,7 @@ features/applications/
 
 알 수 없는 경로는 Not Found 화면으로, 보호 경로의 미인증 사용자는 `/login`으로 이동시킨다. OAuth callback 성공 후 `/dashboard`로 이동한다.
 
-인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업별 보기는 `/applications?groupBy=COMPANY`, 지원 현황은 `/applications`, 휴지통은 `/trash`로 이동한다. 기업 관리·채용공고 하위 경로는 공통 메뉴에 노출하지 않고 직접 접근 흐름에서 사용한다.
+인증 확인은 `ProtectedRoute`가 담당하고, 확인된 하위 라우트는 `ProtectedLayout`에서 공통 내비게이션과 콘텐츠 영역을 공유한다. 로그인과 OAuth callback은 이 레이아웃 밖에 둔다. 보호 내비게이션의 홈과 ApplyLog는 `/dashboard`, 기업별 보기는 `/applications?groupBy=COMPANY`, 지원 현황은 `/applications`, 문의 내역은 `/inquiries`, 휴지통은 `/trash`로 이동한다. `문의하기`는 상단 우측 액션 영역에서 `새 지원 기록` 바로 왼쪽에 배치한다. 기업 관리·채용공고 하위 경로는 공통 메뉴에 노출하지 않고 직접 접근 흐름에서 사용한다.
 
 지원 목록 필터와 페이지는 URL Query Parameter를 단일 기준으로 사용한다. `status`와 `employmentType`은 반복 파라미터로 직렬화하며 새 검색은 `page=0`으로 초기화한다. 등록 화면은 기업 선택 이후에만 해당 기업의 채용공고 Query 컴포넌트를 마운트하고 기업 변경 시 공고 선택을 폐기한다.
 
